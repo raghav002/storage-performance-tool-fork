@@ -31,6 +31,8 @@ func TestAPIGuardRejectsForeignHostOnEveryRoute(t *testing.T) {
 		{http.MethodPost, "/api/attach"},
 		{http.MethodDelete, "/api/attach"},
 		{http.MethodPost, "/api/storage/verify"},
+		{http.MethodGet, "/api/terminal"},
+		{http.MethodGet, "/api/terminal/ws"},
 		{http.MethodGet, "/api/unknown"},
 	}
 	for _, host := range []string{"evil.example", "evil.example:8000", "127.0.0.1:8001", "localhost", "10.0.0.5:8000"} {

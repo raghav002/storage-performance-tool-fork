@@ -26,6 +26,14 @@ type Options struct {
 	// ResultsRoot is the read-only tree the results catalog scans. Defaults to
 	// DASHBOARD_RESULTS_ROOT, then ~/results.
 	ResultsRoot string
+	// Terminal allows the dashboard page to attach to the real spt TUI over a
+	// localhost WebSocket. It is off unless the operator passes --terminal or
+	// sets DASHBOARD_TERMINAL. The browser cannot turn it on.
+	Terminal bool
+	// terminalCommand, when set, replaces the spt TUI process. Production
+	// leaves it nil. Tests in this package use it so the socket never starts
+	// a shell chosen by the request.
+	terminalCommand func() *exec.Cmd
 }
 
 // Run serves the dashboard on 127.0.0.1 until ctx is cancelled, then stops
@@ -55,6 +63,9 @@ func Run(ctx context.Context, opts Options) error {
 			a.mu.Lock()
 			a.stopping = true
 			a.mu.Unlock()
+			// Hijacked TUI sockets are not closed by Shutdown. Stop them first
+			// so their processes are killed and the handlers can return.
+			a.stopTerminalSessions()
 			shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
 			if err := server.Shutdown(shutdown); err != nil {
@@ -144,6 +155,9 @@ func newApp(opts Options) (*app, error) {
 		return nil, err
 	}
 	a.loadStorage()
+	a.terminalEnabled = opts.Terminal
+	a.terminalCommand = opts.terminalCommand
+	a.terminals = newTerminalHub()
 	return a, nil
 }
 
@@ -168,10 +182,13 @@ func (a *app) httpServer() *http.Server {
 	mux.HandleFunc("POST /api/runs", a.handleRun)
 	mux.HandleFunc("POST /api/runs/{runID}/stop", a.handleStop)
 	mux.HandleFunc("POST /api/storage/verify", a.handleVerify)
+	mux.HandleFunc("GET /api/terminal", a.handleTerminalStatus)
+	mux.HandleFunc("GET /api/terminal/ws", a.handleTerminalSocket)
 	return &http.Server{Handler: securityHeaders(a.apiGuard(mux)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024}
 }
 
 func (a *app) stopProcesses() {
+	a.stopTerminalSessions()
 	a.mu.Lock()
 	a.stopping = true
 	commands := []*exec.Cmd{a.activeCmd}

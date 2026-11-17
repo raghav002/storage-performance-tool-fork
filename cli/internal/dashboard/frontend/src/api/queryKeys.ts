@@ -17,4 +17,5 @@ export const queryKeys = {
     live: boolean,
   ) => ["logs", base, { level, source, tail: 200, live }] as const,
   artifacts: (runID: string) => ["catalog", "artifacts", runID] as const,
+  terminal: ["terminal", "status"] as const,
 };

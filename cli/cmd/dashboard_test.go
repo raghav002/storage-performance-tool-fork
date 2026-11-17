@@ -27,6 +27,7 @@ func newDashboardTestRoot() *cobra.Command {
 func TestDashboardLauncher(t *testing.T) {
 	original := runDashboard
 	t.Cleanup(func() { runDashboard = original })
+	t.Setenv("DASHBOARD_TERMINAL", "")
 	for _, test := range []struct {
 		name        string
 		args        []string
@@ -78,6 +79,48 @@ func TestDashboardLauncher(t *testing.T) {
 			}
 			if got.Port != test.port || got.ConfigFile != test.configFile || got.OpenBrowser != test.openBrowser || got.Output != output {
 				t.Fatalf("unexpected dashboard options: %+v", got)
+			}
+			if got.Terminal {
+				t.Fatal("dashboard TUI panel was enabled without --terminal or DASHBOARD_TERMINAL")
+			}
+		})
+	}
+}
+
+func TestDashboardTerminalOptIn(t *testing.T) {
+	original := runDashboard
+	t.Cleanup(func() { runDashboard = original })
+	for _, test := range []struct {
+		name string
+		args []string
+		env  string
+		want bool
+	}{
+		{name: "default", args: []string{"dashboard"}, want: false},
+		{name: "empty env", args: []string{"dashboard"}, env: "", want: false},
+		{name: "env off", args: []string{"dashboard"}, env: "0", want: false},
+		{name: "env false", args: []string{"dashboard"}, env: "false", want: false},
+		{name: "env on", args: []string{"dashboard"}, env: "1", want: true},
+		{name: "env true", args: []string{"dashboard"}, env: "true", want: true},
+		{name: "env yes", args: []string{"dashboard"}, env: "yes", want: true},
+		{name: "flag", args: []string{"dashboard", "--terminal"}, env: "", want: true},
+		{name: "flag overrides env off", args: []string{"dashboard", "--terminal=false"}, env: "1", want: false},
+		{name: "flag overrides env on", args: []string{"dashboard", "--terminal"}, env: "0", want: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("DASHBOARD_TERMINAL", test.env)
+			var got server.Options
+			runDashboard = func(_ context.Context, opts server.Options) error {
+				got = opts
+				return errors.New("stopped")
+			}
+			command := newDashboardTestRoot()
+			command.SetArgs(test.args)
+			if err := command.Execute(); err == nil {
+				t.Fatal("expected the stubbed dashboard to return")
+			}
+			if got.Terminal != test.want {
+				t.Fatalf("Terminal = %v, want %v", got.Terminal, test.want)
 			}
 		})
 	}
@@ -136,7 +179,7 @@ func TestDashboardHelp(t *testing.T) {
 	if err := command.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"spt dashboard", "--port", "--no-browser", "--config", "localhost", "DASHBOARD_PORT", "8000"} {
+	for _, text := range []string{"spt dashboard", "--port", "--no-browser", "--config", "--terminal", "localhost", "DASHBOARD_PORT", "DASHBOARD_TERMINAL", "8000"} {
 		if !strings.Contains(output.String(), text) {
 			t.Errorf("dashboard help does not mention %q", text)
 		}

@@ -194,11 +194,13 @@ func (a *app) parseMetricsFile(path, runID, workload string, active, aggregate b
 		failed, _ := parseNumber(raw, "CountFail")
 		dur, _ := parseNumber(raw, "DurationSum[s]")
 		conc, _ := parseNumber(raw, "ConcurrencyCurr")
-		if succ == 0 && failed == 0 && dur == 0 && conc == 0 {
+		avg, avgOK := parseNumber(raw, "TPAvg[op/s]")
+		// Idle interval rows are noise. A totals row that explicitly records TPAvg 0
+		// is a measured zero and stays in the average.
+		if succ == 0 && failed == 0 && dur == 0 && conc == 0 && !(aggregate && avgOK && avg == 0) {
 			continue
 		}
-		avg, ok := parseNumber(raw, "TPAvg[op/s]")
-		if !ok {
+		if !avgOK {
 			continue
 		}
 		measured := avg
@@ -213,7 +215,10 @@ func (a *app) parseMetricsFile(path, runID, workload string, active, aggregate b
 		}
 		bw, bwok := parseNumber(raw, bwKeys...)
 		if !bwok {
-			continue
+			if !(aggregate && avg == 0) {
+				continue
+			}
+			bw = 0
 		}
 		elapsed := 0.0
 		if aggregate {

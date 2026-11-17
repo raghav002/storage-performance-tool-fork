@@ -71,9 +71,16 @@ type catalogRun struct {
 	CLIVersion    string         `json:"cli_version,omitempty"`
 	EngineVersion string         `json:"engine_version,omitempty"`
 	Phases        []catalogPhase `json:"phases"`
-	Issues        []string       `json:"issues"`
-	SummaryFile   string         `json:"summary_file,omitempty"`
-	ModifiedAt    string         `json:"modified_at"`
+	// PlanKnown is true when expectedStepIds contained at least one recognized
+	// phase role. ExpectedRoles are those roles. A workload name is not a plan.
+	// UnparsedPlan means the list was nonempty but every suffix was unrecognized,
+	// so it is not an empty plan that excludes every role.
+	PlanKnown     bool     `json:"plan_known,omitempty"`
+	ExpectedRoles []string `json:"expected_roles,omitempty"`
+	UnparsedPlan  bool     `json:"-"`
+	Issues        []string `json:"issues"`
+	SummaryFile   string   `json:"summary_file,omitempty"`
+	ModifiedAt    string   `json:"modified_at"`
 	dir           string
 }
 
@@ -329,6 +336,22 @@ func applyParams(run *catalogRun, p runParams) {
 		endpoint = p.Scenario.Endpoints[0]
 	}
 	run.EndpointHost = endpointHost(endpoint)
+	if len(p.ExpectedSteps) > 0 {
+		seen := map[string]bool{}
+		for _, step := range p.ExpectedSteps {
+			role := expectedStepRole(step)
+			if role == "" || seen[role] {
+				continue
+			}
+			seen[role] = true
+			run.ExpectedRoles = append(run.ExpectedRoles, role)
+		}
+		if len(run.ExpectedRoles) == 0 {
+			run.UnparsedPlan = true
+		} else {
+			run.PlanKnown = true
+		}
+	}
 	for _, step := range p.ExpectedSteps {
 		state, ok := p.StepLifecycles[step]
 		if !ok {
@@ -336,6 +359,27 @@ func applyParams(run *catalogRun, p runParams) {
 		} else if state != "completed" {
 			run.Issues = append(run.Issues, "Step "+stepName(step)+" ended as "+state+".")
 		}
+	}
+}
+
+// expectedStepRole reads the role suffix of an expectedStepId, such as
+// "base-002-20261020.100000.000-verify". The workload name is not consulted.
+func expectedStepRole(step string) string {
+	step = strings.ToLower(strings.TrimSpace(step))
+	if i := strings.LastIndex(step, "-"); i >= 0 {
+		step = step[i+1:]
+	}
+	switch step {
+	case "create", "write":
+		return askOpWrite
+	case "verify":
+		return askOpVerify
+	case "delete", "cleanup":
+		return askOpDelete
+	case "read":
+		return askOpRead
+	default:
+		return ""
 	}
 }
 

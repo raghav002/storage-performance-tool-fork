@@ -138,6 +138,93 @@ The three numbers can be changed in the compare view for one comparison, or as d
 { "compare": { "threshold_pct": 10, "latency_floor_us": 500, "min_ops": 10 } }
 ```
 
+## Ask
+
+**Ask** is an experimental chat button in the bottom-right corner on every page. It is **off** unless the dashboard starts with `--ask` or `DASHBOARD_ASK=1` (`true`, `yes`, and `on` also work). An explicit `--ask=false` wins over the environment variable. While it is off, the button is hidden, `GET /api/ask` returns only `{"enabled": false}`, and `POST /api/ask` returns 403.
+
+```sh
+spt dashboard --no-browser --ask
+```
+
+It It answers questions about metrics, past runs, live samples, comparisons, rankings, and trends. A configured model only rewrites the wording into a canonical question; the server computes every number. The chat shows that wording as "Interpreted as" and says which provider interpreted it. Missing measurements stay missing.
+
+With no usable key, Ask still answers from recorded runs. The status chip says **Local analysis**. It does not say glossary. Provider setup and failover notes stay in a collapsed detail, not in the answer. Definitions such as “what does p99 mean” still explain the metric.
+
+Ask will compute a few comparisons from recorded phase totals. It will not answer every question.
+
+| Question | What is computed | What is refused |
+|---|---|---|
+| Biggest regression versus a named run | Largest worse change on comparable runs only | A cause, or a run whose threads, size, count, hosts, workload, or driver differ |
+| Throughput versus P99 versus a named run | Whether a higher recorded throughput sits with a higher recorded P99 | A pooled percentile, or a causal tradeoff |
+| Thread scaling | Median per thread count where only the thread count differs | A saturation curve or a hardware limit |
+| P99/P50 for a run | That run's two recorded percentiles | Combining runs into one tail |
+| Failure fraction | Failed / (successful + failed) when both counts exist | Treating a missing phase as zero |
+| Median and IQR versus a named run | Spread of at least four comparable run-level values | A pooled latency percentile |
+| Verify coverage | Missing verify phases among workloads that include verify | Using the whole catalog, including mock runs, as the denominator |
+
+Per-client series, ETAs, HTTP logs, and hardware or version causes are named and not replaced with a fleet total. A thread count or object size that no run uses, including 10000 threads or 1TiB, is reported as no match. An average that mixes mock and S3 runs says so. The chip and the collapsed provider note are the only places a missing key is mentioned.
+
+### One provider (existing settings)
+
+These four variables still select a single provider. They do not copy one key onto a second provider, and they do not fail over.
+
+| Variable | Purpose |
+|---|---|
+| `SPITFIRE_ASK_PROVIDER` | `openrouter`, `nim` (`nvidia` is accepted), or `openai-compatible` |
+| `SPITFIRE_ASK_API_KEY` | Bearer token for that one provider. Server only. Never sent to the browser or written into logs. |
+| `SPITFIRE_ASK_MODEL` | Model id. Required when a key is set. |
+| `SPITFIRE_ASK_BASE_URL` | Optional `/v1` root. Required for `openai-compatible`. |
+
+`openai-compatible` stays single-provider. It is not part of the OpenRouter / NIM failover pair.
+
+### OpenRouter and NVIDIA NIM together
+
+Set each provider's own key and its own model. A key is sent only to that provider's base URL.
+
+| Variable | Purpose |
+|---|---|
+| `SPITFIRE_ASK_OPENROUTER_API_KEY` | OpenRouter bearer token. Wins over `SPITFIRE_ASK_API_KEY` for OpenRouter. |
+| `SPITFIRE_ASK_OPENROUTER_MODEL` | OpenRouter model id. Required before that key is used. |
+| `SPITFIRE_ASK_OPENROUTER_BASE_URL` | Optional. Default `https://openrouter.ai/api/v1`. |
+| `SPITFIRE_ASK_NIM_API_KEY` | NVIDIA NIM bearer token. Wins over `SPITFIRE_ASK_API_KEY` for NIM. |
+| `SPITFIRE_ASK_NIM_MODEL` | NIM model id. Required before that key is used. |
+| `SPITFIRE_ASK_NIM_BASE_URL` | Optional. Default `https://integrate.api.nvidia.com/v1`. |
+| `SPITFIRE_ASK_PRIMARY` | `openrouter` or `nim`. Tried first. The other is the only failover. |
+| `SPITFIRE_ASK_ENV_FILE` | Optional path to a mode `0600` file of `SPITFIRE_ASK_*` lines. Process environment wins. A symlink or a file other users can read is ignored. |
+
+Primary when `SPITFIRE_ASK_PRIMARY` is unset:
+
+1. The legacy `SPITFIRE_ASK_PROVIDER`, when it is `openrouter` or `nim` and that provider has a key and model.
+2. Otherwise OpenRouter, when both providers are configured.
+
+A legacy key is applied only to the provider named by `SPITFIRE_ASK_PROVIDER`. It is not reused as the other provider's credential.
+
+Ask tries the primary once (a single HTTP retry on 429 or 5xx, then one JSON-mode retry when the provider rejects tool or JSON formatting). If that attempt times out, cannot connect, returns 401, 403, 404, 429, or 5xx, or the rewrite is not a usable question, Ask tries the other provider once under the same limits. The whole question still ends within about 11 seconds. It does not keep retrying.
+
+If the fallback interprets the question, the reply says so and still uses server-computed numbers. If both fail, the reply is the offline glossary or a clarification. It does not invent a number and it does not claim a model wrote the answer.
+
+Defaults when a base URL is omitted, checked against the provider docs on 2026-11-05:
+
+- OpenRouter: `https://openrouter.ai/api/v1`, `Authorization: Bearer`, `POST /chat/completions`. Optional `X-OpenRouter-Title: SPiTfire`.
+- NVIDIA NIM API catalog: `https://integrate.api.nvidia.com/v1`, `Authorization: Bearer`, `POST /chat/completions`.
+
+Free model ids change. Examples that were listed then:
+
+- OpenRouter (`:free` variants and the free router): `nvidia/nemotron-3-ultra-550b-a55b:free`, `nvidia/nemotron-3.5-lightning:free`, `google/gemma-4-31b-it:free`, `openrouter/free`.
+- NVIDIA NIM catalog (free trial, rate limited; endpoints can be deprecated): `nvidia/nemotron-3-ultra-550b-a55b`, `nvidia/nemotron-3.5-lightning-30b-a3b`, `nvidia/nemotron-3.5-bolt-e4b`, `openai/gpt-oss-20b`.
+
+Secret-free shape. Leave the keys empty until they are stored in the mode `0600` file. Do not put real keys in the shell history.
+
+```sh
+export SPITFIRE_ASK_ENV_FILE="$HOME/.config/spt/dashboard/ask.env"
+export SPITFIRE_ASK_PRIMARY=openrouter
+export SPITFIRE_ASK_OPENROUTER_MODEL=openrouter/free
+export SPITFIRE_ASK_NIM_MODEL=nvidia/nemotron-3.5-bolt-e4b
+spt dashboard --ask
+```
+
+`GET /api/ask` reports `provider`, `model`, `fallback_provider`, and `fallback_model`. It does not return keys and it does not call a provider.
+
 ## Run logs
 
 The live dashboard has a collapsed **Errors and logs** panel, and catalog **Details** shows a run's logs. Both filter by level (All, WARN+, ERROR), show at most the last 200 matching lines (up to 2,000 via the API), and name the files they read. While a run is active the live view shows the dashboard-captured console output; afterwards it reads SPT's `*.messages.log` and `*.errors.log` from the results folder. Values that look like credentials are redacted before they leave the server.
@@ -164,6 +251,8 @@ All endpoints answer only on loopback with a loopback `Host` header; any other h
 | `GET /api/runs/{id}/log?level=all\|warn\|error&tail=N&source=console\|results` | Logs for a dashboard run |
 | `POST /api/attach`, `DELETE /api/attach` | Read-only monitoring of a CLI run |
 | `GET /api/catalog?q=&source=&workload=&status=` | Results catalog |
+| `GET /api/ask` | Whether Ask is on, and whether it uses a model or local analysis. Never returns an API key. |
+| `POST /api/ask` | `{"question":"..."}`. Returns server-computed numbers with provenance. 403 while Ask is off. |
 | `GET /api/catalog/run?id=` | One catalog run |
 | `GET /api/catalog/compare?id=A&id=B[&id=…]&baseline=A&threshold_pct=&latency_floor_us=&min_ops=` | Compare 2–6 runs |
 | `GET /api/catalog/log?id=&level=&tail=` | Engine logs for a catalog run |

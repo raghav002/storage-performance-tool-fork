@@ -146,7 +146,7 @@ The dashboard can show the real `spt` TUI in the browser. It is **off** unless y
 spt dashboard --no-browser --terminal
 ```
 
-When it is off the panel is not shown at all. When it is on, a **TUI** bar sits at the bottom of every page with an Idle, Connecting, Connected, Disconnected, Exited, or Error badge. Opening the dashboard never starts a TUI or a benchmark. Choose **Show TUI** and use the panel as you would the TUI in a terminal. **Hide TUI**, closing the tab, or stopping the dashboard kills that TUI and the processes in its group. Reconnect starts a new TUI; the old screen is not resumed. At most two sessions can be open.
+When it is off the panel is not shown at all. When it is on, a **TUI** bar sits at the bottom of every page with an Idle, Connecting, Connected, Disconnected, Exited, or Error badge. Opening the dashboard or the panel never starts a benchmark. If a dashboard run is already in progress, **Show TUI** attaches to that same `spt run` TUI, with the same run ID and live progress as a CLI run. Hiding the panel leaves the dashboard run running. When no dashboard run is in progress, **Show TUI** starts a standalone `spt` TUI; **Hide TUI**, closing the tab, or stopping the dashboard kills that standalone TUI. Reconnect starts a new standalone session unless a dashboard run is in progress. At most two sessions can be open.
 
 The panel is not a shell. The server runs the `spt` binary with no arguments, which is the interactive TUI, and it ignores query strings, extra JSON fields, and headers that try to name another program. Keystrokes are not logged. The server listens on `127.0.0.1` only. The TUI socket also requires a loopback `Host` and a same-origin `Origin` header, which a browser sends for a WebSocket on this page.
 

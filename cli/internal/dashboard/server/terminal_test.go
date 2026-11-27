@@ -822,3 +822,61 @@ func TestTerminalRunStaysOffWithoutOption(t *testing.T) {
 	}
 	assertNoHelpers(t)
 }
+
+func TestTerminalAttachesToDashboardRun(t *testing.T) {
+	srv := startTermServer(t, true, "echo")
+	cmd := helperCommand("echo")
+	prepareProcess(cmd, nil)
+	master, err := startRunPTY(cmd, defaultTerminalCols, defaultTerminalRows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID := "mt-dashboard-20261127T180000-abcd"
+	tty := newRunTTY(runID, master)
+	srv.app.mu.Lock()
+	srv.app.runTTY = tty
+	srv.app.activeCmd = cmd
+	srv.app.mu.Unlock()
+	go pumpRunPTY(master, filepath.Join(t.TempDir(), "run.log"), tty)
+	t.Cleanup(func() {
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+		srv.app.closeRunTTY(runID, -1)
+	})
+
+	status, body := statusJSON(t, srv.url+"/api/terminal")
+	if status != http.StatusOK || body["enabled"] != true || body["run_id"] != runID {
+		t.Fatalf("status %d body %#v", status, body)
+	}
+
+	starts := srv.starts.get()
+	conn := mustDial(t, srv.port)
+	out := readUntil(t, conn, "ready")
+	if srv.starts.get() != starts {
+		t.Fatalf("attaching to the dashboard run started a new TUI process")
+	}
+	parent, _ := readyPIDs(t, out)
+	if parent != cmd.Process.Pid {
+		t.Fatalf("panel attached to pid %d, want dashboard run pid %d", parent, cmd.Process.Pid)
+	}
+
+	_ = conn.Close(websocket.StatusNormalClosure, "hide")
+	time.Sleep(200 * time.Millisecond)
+	if err := cmd.Process.Signal(syscall.Signal(0)); err != nil {
+		t.Fatalf("hiding the TUI panel stopped the dashboard run: %v", err)
+	}
+	_, still := statusJSON(t, srv.url+"/api/terminal")
+	if still["run_id"] != runID {
+		t.Fatalf("run_id after hide = %#v", still["run_id"])
+	}
+}
+
+func TestTerminalStatusHasEmptyRunIDWithoutRun(t *testing.T) {
+	srv := startTermServer(t, true, "echo")
+	status, body := statusJSON(t, srv.url+"/api/terminal")
+	if status != http.StatusOK || body["run_id"] != "" {
+		t.Fatalf("status %d body %#v", status, body)
+	}
+}

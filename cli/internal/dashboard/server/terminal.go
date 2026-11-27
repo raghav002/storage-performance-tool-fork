@@ -257,6 +257,7 @@ func (a *app) handleTerminalStatus(w http.ResponseWriter, r *http.Request) {
 		"enabled":         a.terminalEnabled,
 		"session_limit":   maxTerminalSessions,
 		"active_sessions": a.terminals.active(),
+		"run_id":          a.runTTYInfo(),
 	})
 }
 
@@ -304,6 +305,10 @@ func terminalReserveStatus(err error) (int, map[string]any) {
 }
 
 func (a *app) serveTerminal(conn *websocket.Conn, session *terminalSession) {
+	if tty := a.liveRunTTY(); tty != nil {
+		a.serveRunTTY(conn, session, tty)
+		return
+	}
 	defer a.terminals.release(session)
 	cmd := a.newTerminalCommand()
 	master, err := startTerminalPTY(cmd, defaultTerminalCols, defaultTerminalRows)
@@ -380,6 +385,12 @@ func pumpTerminalInput(ctx context.Context, conn *websocket.Conn, master *os.Fil
 }
 
 func applyTerminalControl(master *os.File, data []byte) error {
+	return applyTerminalResize(data, func(cols, rows uint16) error {
+		return resizeTerminal(master, cols, rows)
+	})
+}
+
+func applyTerminalResize(data []byte, resize func(cols, rows uint16) error) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	var msg struct {
@@ -399,7 +410,7 @@ func applyTerminalControl(master *os.File, data []byte) error {
 	if msg.Cols < minTerminalDim || msg.Cols > maxTerminalDim || msg.Rows < minTerminalDim || msg.Rows > maxTerminalDim {
 		return errors.New("terminal size is out of range")
 	}
-	return resizeTerminal(master, uint16(msg.Cols), uint16(msg.Rows))
+	return resize(uint16(msg.Cols), uint16(msg.Rows))
 }
 
 func writeTerminalExit(conn *websocket.Conn, code int) {

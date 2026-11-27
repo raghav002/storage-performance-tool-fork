@@ -117,6 +117,9 @@ type app struct {
 	// no arguments.
 	terminalCommand func() *exec.Cmd
 	terminals       *terminalHub
+	// runTTY is the PTY of the dashboard-started spt run, when --terminal is
+	// on and the run could be started with a terminal. Viewers attach to it.
+	runTTY *runTTY
 }
 
 func executable(path string) bool {

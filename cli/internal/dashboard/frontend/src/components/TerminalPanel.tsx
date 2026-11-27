@@ -11,6 +11,7 @@ type TerminalInfo = {
   enabled: boolean;
   session_limit: number;
   active_sessions: number;
+  run_id?: string;
 };
 
 export type TerminalPhase =
@@ -64,15 +65,38 @@ export function TerminalPanel() {
     retry: false,
   });
   if (info.data?.enabled !== true) return null;
-  return <TerminalDock limit={info.data.session_limit} />;
+  return (
+    <TerminalDock
+      limit={info.data.session_limit}
+      runID={info.data.run_id ?? ""}
+    />
+  );
 }
 
-function TerminalDock({ limit }: { limit: number }) {
+function TerminalDock({ limit, runID }: { limit: number; runID: string }) {
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState(0);
   const [phase, setPhase] = useState<TerminalPhase>("idle");
   const [detail, setDetail] = useState("");
   const screenRef = useRef<HTMLDivElement>(null);
+  const seenRun = useRef(runID);
+
+  useEffect(() => {
+    const offset = open ? "22rem" : "5.5rem";
+    document.documentElement.style.setProperty("--spt-corner-dock-bottom", offset);
+    return () => {
+      document.documentElement.style.removeProperty("--spt-corner-dock-bottom");
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open && runID && runID !== seenRun.current) {
+      setPhase("connecting");
+      setDetail("");
+      setSession((value) => value + 1);
+    }
+    seenRun.current = runID;
+  }, [open, runID]);
 
   useEffect(() => {
     if (!open || !screenRef.current) return;
@@ -159,13 +183,19 @@ function TerminalDock({ limit }: { limit: number }) {
   const shown: TerminalPhase = open ? phase : "idle";
   const status =
     shown === "live"
-      ? "Independent TUI session on this machine. It is not the dashboard run."
+      ? runID
+        ? `Showing dashboard run ${runID}. This is the same spt TUI as a CLI run.`
+        : "Standalone spt TUI. Start a run from the dashboard to attach this panel to that run."
       : shown === "connecting"
-        ? "Starting the spt TUI."
+        ? runID
+          ? "Attaching to the dashboard run."
+          : "Starting the spt TUI."
         : shown === "exited" || shown === "disconnected" || shown === "failed"
           ? detail ||
             "The TUI connection closed. Reconnect starts a new session."
-          : `Opens an independent spt TUI on the dashboard host. Up to ${limit} sessions. Hiding the panel stops it.`;
+          : runID
+            ? `A dashboard run is in progress (${runID}). Show TUI attaches to that run. Hiding the panel leaves the run running.`
+            : `Opens a standalone spt TUI when no dashboard run is in progress. Up to ${limit} sessions. Opening it never starts a benchmark.`;
 
   return (
     <Paper

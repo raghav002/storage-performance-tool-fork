@@ -140,7 +140,7 @@ The three numbers can be changed in the compare view for one comparison, or as d
 
 ## Ask
 
-**Ask** is an experimental chat button in the bottom-right corner on every page. It is **off** unless the dashboard starts with `--ask` or `DASHBOARD_ASK=1` (`true`, `yes`, and `on` also work). An explicit `--ask=false` wins over the environment variable. While it is off, the button is hidden, `GET /api/ask` returns only `{"enabled": false}`, and `POST /api/ask` returns 403.
+**Ask** is an experimental chat for questions about metrics and recorded runs. It is **off** unless the dashboard starts with `--ask` or `DASHBOARD_ASK=1` (`true`, `yes`, and `on` also work). An explicit `--ask=false` wins over the environment variable. While it is off, `GET /api/ask` returns only `{"enabled": false}`, and `POST /api/ask` returns 403. When it is on, it shares the Help **?** button as an **Ask** tab rather than adding a second corner button.
 
 ```sh
 spt dashboard --no-browser --ask
@@ -231,7 +231,7 @@ The live dashboard has a collapsed **Errors and logs** panel, and catalog **Deta
 
 ## Help assistant
 
-The **?** button in the bottom-right corner opens a Help panel. Type a question in your own words; the panel shows up to three matching questions from a prewritten bank under **Did you mean?**, and picking one shows its prewritten answer and the README section it comes from. If nothing matches closely enough, **Browse all questions** lists the whole bank.
+The **?** button in the bottom-right corner opens a Help panel. Type a question in your own words; the panel shows up to three matching questions from a prewritten bank under **Did you mean?**, and picking one shows its prewritten answer and the README section it comes from. If nothing matches closely enough, **Browse all questions** lists the whole bank. When Ask is also enabled, Help and Ask share that one button; the panel then has **Help** and **Ask** tabs, and a question that does not match the bank can be sent to Ask with **Ask about your runs**. Matching itself is unchanged.
 
 Matching runs entirely in the browser and sends nothing to the server. It isn't a language model: each question and its alternate phrasings become TF-IDF vectors over words, word pairs and character trigrams (after stopword removal, light stemming and a small synonym list), and the panel shows entries whose cosine similarity to the typed question is at least the threshold. It matches wording, not meaning, so a question with none of the bank's words won't be found.
 

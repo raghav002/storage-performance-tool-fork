@@ -46,7 +46,75 @@ export function Ask() {
 
 function AskWindow({ status }: { status: AskStatus }) {
   const [open, setOpen] = useState(false);
-  const [question, setQuestion] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  return (
+    <Affix
+      position={{
+        bottom: "var(--spt-corner-dock-bottom, 1.25rem)",
+        right: 20,
+      }}
+      zIndex={300}
+    >
+      <Paper
+        component="section"
+        role="dialog"
+        aria-label="Ask"
+        shadow="lg"
+        withBorder
+        className="mb-sm flex max-h-[min(36rem,80vh)] w-[min(26rem,calc(100vw-2.5rem))] flex-col"
+        style={{ display: open ? "flex" : "none" }}
+      >
+        <div className="flex items-center justify-between gap-sm border-b-[0.0625rem] border-divider px-md py-sm">
+          <Text component="strong" fw="var(--mantine-font-weight-bold)">
+            Ask
+          </Text>
+          <Badge variant="light" radius="xl">
+            {askStatusLabel(status)}
+          </Badge>
+          <Badge variant="outline" color="yellow" radius="xl">
+            Experimental
+          </Badge>
+        </div>
+        <AskPanel status={status} />
+      </Paper>
+      <div className="flex justify-end">
+        <Button
+          variant="filled"
+          radius="xl"
+          leftSection={
+            open ? (
+              <X size="1rem" aria-hidden="true" />
+            ) : (
+              <MessageCircle size="1rem" aria-hidden="true" />
+            )
+          }
+          aria-label={open ? "Close Ask" : "Open Ask"}
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
+          Ask
+        </Button>
+      </div>
+    </Affix>
+  );
+}
+
+/** Ask conversation without a corner button, for the shared Help dock. */
+export function AskPanel({
+  status,
+  initialQuestion = "",
+}: {
+  status: AskStatus;
+  initialQuestion?: string;
+}) {
+  const [question, setQuestion] = useState(initialQuestion);
   const [pending, setPending] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,17 +127,15 @@ function AskWindow({ status }: { status: AskStatus }) {
   useEffect(() => {
     const el = logRef.current;
     if (el && followRef.current) el.scrollTop = el.scrollHeight;
-  }, [turns, open]);
+  }, [turns]);
 
   useEffect(() => {
-    if (!open) return;
+    if (initialQuestion) setQuestion(initialQuestion);
+  }, [initialQuestion]);
+
+  useEffect(() => {
     inputRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, []);
 
   const ask = async (text: string) => {
     const trimmed = text.trim();
@@ -93,129 +159,89 @@ function AskWindow({ status }: { status: AskStatus }) {
   };
 
   return (
-    <Affix position={{ bottom: 20, right: 20 }} zIndex={300}>
-      {open && (
-        <Paper
-          component="section"
-          role="dialog"
-          aria-label="Ask"
-          shadow="lg"
-          withBorder
-          className="mb-sm flex max-h-[min(36rem,80vh)] w-[min(26rem,calc(100vw-2.5rem))] flex-col"
-        >
-          <div className="flex items-center justify-between gap-sm border-b-[0.0625rem] border-divider px-md py-sm">
-            <Text component="strong" fw="var(--mantine-font-weight-bold)">
-              Ask
-            </Text>
-            <Badge variant="light" radius="xl">
-              {askStatusLabel(status)}
-            </Badge>
-            <Badge variant="outline" color="yellow" radius="xl">
-              Experimental
-            </Badge>
-          </div>
-          <div
-            ref={logRef}
-            className="min-h-0 flex-1 overflow-y-auto px-md py-sm"
-            onScroll={() => {
-              const el = logRef.current;
-              if (!el) return;
-              const follow = askShouldFollow(
-                el.scrollTop,
-                el.scrollHeight,
-                el.clientHeight,
-              );
-              followRef.current = follow;
-              if (follow) setUnseen(false);
-            }}
-          >
-            {turns.length === 0 ? (
-              <Text size="sm">
-                Ask about a metric, a saved run, or the live sample. Numbers
-                come from recorded results on this machine.
-              </Text>
-            ) : (
-              turns.map((turn, index) => (
-                <TurnView key={`${turn.question}-${index}`} turn={turn} />
-              ))
-            )}
-          </div>
-          {unseen && (
-            <Button
-              size="xs"
-              variant="light"
-              mx="md"
-              onClick={() => {
-                const el = logRef.current;
-                if (!el) return;
-                followRef.current = true;
-                el.scrollTop = el.scrollHeight;
-                setUnseen(false);
-              }}
-            >
-              New response
-            </Button>
-          )}
-          <div className="flex flex-wrap gap-xs px-md pt-sm">
-            {examples.map((example) => (
-              <Button
-                key={example}
-                size="compact-xs"
-                variant="default"
-                onClick={() => void ask(example)}
-                disabled={pending}
-              >
-                {example}
-              </Button>
-            ))}
-          </div>
-          <form
-            className="flex items-end gap-xs p-md"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void ask(question);
-            }}
-          >
-            <TextInput
-              ref={inputRef}
-              className="min-w-0 flex-1"
-              aria-label="Question"
-              value={question}
-              maxLength={2000}
-              placeholder="Ask about a run or metric"
-              onChange={(event) => setQuestion(event.currentTarget.value)}
-              disabled={pending}
-            />
-            <Button
-              type="submit"
-              variant="filled"
-              disabled={pending || question.trim() === ""}
-              loading={pending}
-            >
-              Send
-            </Button>
-          </form>
-        </Paper>
-      )}
-      <div className="flex justify-end">
-        <Button
-          variant="filled"
-          radius="xl"
-          leftSection={
-            open ? (
-              <X size="1rem" aria-hidden="true" />
-            ) : (
-              <MessageCircle size="1rem" aria-hidden="true" />
-            )
-          }
-          aria-label={open ? "Close Ask" : "Open Ask"}
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-        >
-          Ask
-        </Button>
+    <>
+      <div
+        ref={logRef}
+        className="min-h-40 flex-1 overflow-y-auto px-md py-sm" style={{ minHeight: "16rem" }}
+        onScroll={() => {
+          const el = logRef.current;
+          if (!el) return;
+          const follow = askShouldFollow(
+            el.scrollTop,
+            el.scrollHeight,
+            el.clientHeight,
+          );
+          followRef.current = follow;
+          if (follow) setUnseen(false);
+        }}
+      >
+        {turns.length === 0 ? (
+          <Text size="sm">
+            Ask about a metric, a saved run, or the live sample. Numbers
+            come from recorded results on this machine.
+          </Text>
+        ) : (
+          turns.map((turn, index) => (
+            <TurnView key={`${turn.question}-${index}`} turn={turn} />
+          ))
+        )}
       </div>
-    </Affix>
+      {unseen && (
+        <Button
+          size="xs"
+          variant="light"
+          mx="md"
+          onClick={() => {
+            const el = logRef.current;
+            if (!el) return;
+            followRef.current = true;
+            el.scrollTop = el.scrollHeight;
+            setUnseen(false);
+          }}
+        >
+          New response
+        </Button>
+      )}
+      <div className="flex flex-wrap gap-xs px-md pt-sm">
+        {examples.map((example) => (
+          <Button
+            key={example}
+            size="compact-xs"
+            variant="default"
+            onClick={() => void ask(example)}
+            disabled={pending}
+          >
+            {example}
+          </Button>
+        ))}
+      </div>
+      <form
+        className="flex items-end gap-xs p-md"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void ask(question);
+        }}
+      >
+        <TextInput
+          ref={inputRef}
+          className="min-w-0 flex-1"
+          aria-label="Question"
+          value={question}
+          maxLength={2000}
+          placeholder="Ask about a run or metric"
+          onChange={(event) => setQuestion(event.currentTarget.value)}
+          disabled={pending}
+        />
+        <Button
+          type="submit"
+          variant="filled"
+          disabled={pending || question.trim() === ""}
+          loading={pending}
+        >
+          Send
+        </Button>
+      </form>
+    </>
   );
 }
 

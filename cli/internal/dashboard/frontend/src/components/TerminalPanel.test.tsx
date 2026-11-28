@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 import { apiClient } from "../api/client";
 import { queryClient } from "../api/queryClient";
 import { theme } from "../theme";
-import { TerminalPanel, terminalSocketURL } from "./TerminalPanel";
+import { TerminalPanel, cornerDockOffset, terminalSocketURL } from "./TerminalPanel";
 
 const { FakeTerminal, FakeSocket } = vi.hoisted(() => {
   type HoistedHandler = (value?: unknown) => void;
@@ -218,5 +218,24 @@ describe("TerminalPanel", () => {
     expect(
       terminalSocketURL({ protocol: "https:", host: "127.0.0.1:8000" }),
     ).toBe("wss://127.0.0.1:8000/api/terminal/ws");
+  });
+
+  it("computes a corner-dock offset from the panel height and margin", () => {
+    expect(cornerDockOffset(400, 16)).toBe("432px");
+    expect(cornerDockOffset(0, 0, 16)).toBe("16px");
+    expect(cornerDockOffset(-8, 0, 16)).toBe("8px");
+  });
+
+  it("sets --spt-corner-dock-bottom while the TUI bar is mounted and clears it on unmount", async () => {
+    stubAccess({ enabled: true, session_limit: 2, active_sessions: 0 });
+    const view = render(<TerminalPanel />);
+    await screen.findByRole("button", { name: "Show TUI" });
+    expect(
+      document.documentElement.style.getPropertyValue("--spt-corner-dock-bottom"),
+    ).toMatch(/px$/);
+    view.unmount();
+    expect(
+      document.documentElement.style.getPropertyValue("--spt-corner-dock-bottom"),
+    ).toBe("");
   });
 });

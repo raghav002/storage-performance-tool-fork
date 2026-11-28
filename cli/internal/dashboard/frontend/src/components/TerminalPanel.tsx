@@ -51,11 +51,18 @@ const phaseBadge: Record<TerminalPhase, { label: string; color: string }> = {
   failed: { label: "Error", color: "red" },
 };
 
+/** Offset used by the Help/Ask dock so it sits above this sticky TUI bar. */
+export function cornerDockOffset(height: number, marginBottom = 0, gap = 16): string {
+  return `${Math.max(0, Math.ceil(height + marginBottom + gap))}px`;
+}
+
 /**
  * Experimental, opt-in panel that shows the real spt TUI from the dashboard
  * host. It renders nothing unless the server was started with --terminal or
- * DASHBOARD_TERMINAL=1. Opening the panel starts an independent TUI session;
- * it never starts a benchmark, and hiding the panel stops that TUI.
+ * DASHBOARD_TERMINAL=1. Opening the dashboard or the panel never starts a
+ * benchmark. If a dashboard run is in progress, Show TUI attaches to that
+ * run; hiding the panel leaves the run running. With no run, Show TUI starts
+ * a standalone spt TUI, and hiding the panel stops that standalone process.
  */
 export function TerminalPanel() {
   const info = useQuery({
@@ -78,16 +85,32 @@ function TerminalDock({ limit, runID }: { limit: number; runID: string }) {
   const [session, setSession] = useState(0);
   const [phase, setPhase] = useState<TerminalPhase>("idle");
   const [detail, setDetail] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
   const seenRun = useRef(runID);
 
   useEffect(() => {
-    const offset = open ? "22rem" : "5.5rem";
-    document.documentElement.style.setProperty("--spt-corner-dock-bottom", offset);
+    const apply = () => {
+      const el = rootRef.current;
+      if (!el) return;
+      const height = el.getBoundingClientRect().height;
+      const marginBottom = Number.parseFloat(getComputedStyle(el).marginBottom) || 0;
+      document.documentElement.style.setProperty(
+        "--spt-corner-dock-bottom",
+        cornerDockOffset(height, marginBottom),
+      );
+    };
+    apply();
+    const observer =
+      typeof ResizeObserver === "function" ? new ResizeObserver(apply) : undefined;
+    if (rootRef.current && observer) observer.observe(rootRef.current);
+    window.addEventListener("resize", apply);
     return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", apply);
       document.documentElement.style.removeProperty("--spt-corner-dock-bottom");
     };
-  }, [open]);
+  }, [open, detail, runID]);
 
   useEffect(() => {
     if (open && runID && runID !== seenRun.current) {
@@ -199,6 +222,7 @@ function TerminalDock({ limit, runID }: { limit: number; runID: string }) {
 
   return (
     <Paper
+      ref={rootRef}
       component="section"
       aria-label="SPT TUI"
       withBorder

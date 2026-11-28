@@ -23,11 +23,11 @@ The port defaults to DASHBOARD_PORT or 8000. Use --port to override it.
 Use --no-browser on servers without a desktop. Use --config to load
 deployment branding and workload limits (default DASHBOARD_CONFIG).
 
---terminal (or DASHBOARD_TERMINAL=1) adds a browser panel that attaches to
-the real spt TUI on this machine. It is off by default. The panel can type
-into that TUI, so leave it off unless you trust everyone who can open the
-dashboard. It stays on 127.0.0.1, starts only spt with no arguments, and
-kills that process when the panel closes.`,
+--terminal (or DASHBOARD_TERMINAL=1) adds a browser panel that shows the
+dashboard run's spt TUI when a run is in progress, or a standalone spt
+TUI otherwise. It is off by default. The panel can type into that TUI, so
+leave it off unless you trust everyone who can open the dashboard. It
+stays on 127.0.0.1. Hiding the panel leaves a dashboard run running.`,
 		Example: `  spt dashboard
   spt dashboard --port 9000
   spt dashboard --no-browser

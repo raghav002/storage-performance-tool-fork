@@ -220,6 +220,27 @@ describe("TerminalPanel", () => {
     ).toBe("wss://127.0.0.1:8000/api/terminal/ws");
   });
 
+  it("opens the TUI when a dashboard run is already in progress", async () => {
+    stubAccess({
+      enabled: true,
+      session_limit: 2,
+      active_sessions: 0,
+      run_id: "mt-dashboard-hold",
+    });
+    render(<TerminalPanel />);
+    expect(await screen.findByRole("button", { name: "Hide TUI" })).toBeTruthy();
+    await waitFor(() => expect(FakeSocket.sockets).toHaveLength(1));
+    expect(screen.getByText("Attaching to the dashboard run.")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Interactive spt TUI" })).toBeTruthy();
+    FakeSocket.sockets[0].open();
+    expect(
+      await screen.findByText(
+        "Showing dashboard run mt-dashboard-hold. This is the same spt TUI as a CLI run.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show TUI" })).toBeNull();
+  });
+
   it("computes a corner-dock offset from the panel height and margin", () => {
     expect(cornerDockOffset(400, 16)).toBe("432px");
     expect(cornerDockOffset(0, 0, 16)).toBe("16px");

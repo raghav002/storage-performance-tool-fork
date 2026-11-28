@@ -54,6 +54,11 @@ func runTerminalHelper() {
 		fmt.Printf("ready %d %d\n", os.Getpid(), child.Process.Pid)
 		_ = os.Stdout.Sync()
 		select {}
+	case "hold-metrics":
+		fmt.Printf("ready %d\n", os.Getpid())
+		fmt.Print("\x1b[2J\x1b[HCreate  345 ops/s     21.6 MiB/s\nRead    120 ops/s      7.5 MiB/s\nLatency  2.40 ms\n")
+		_ = os.Stdout.Sync()
+		select {}
 	case "exit":
 		signal.Ignore(syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM)
 		fmt.Printf("ready %d\n", os.Getpid())
@@ -870,6 +875,49 @@ func TestTerminalAttachesToDashboardRun(t *testing.T) {
 	_, still := statusJSON(t, srv.url+"/api/terminal")
 	if still["run_id"] != runID {
 		t.Fatalf("run_id after hide = %#v", still["run_id"])
+	}
+}
+
+func TestTerminalReplaysDashboardRunScreen(t *testing.T) {
+	srv := startTermServer(t, true, "echo")
+	cmd := helperCommand("hold-metrics")
+	prepareProcess(cmd, nil)
+	master, err := startRunPTY(cmd, defaultTerminalCols, defaultTerminalRows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID := "mt-dashboard-hold-metrics"
+	tty := newRunTTY(runID, master)
+	srv.app.mu.Lock()
+	srv.app.runTTY = tty
+	srv.app.activeCmd = cmd
+	srv.app.mu.Unlock()
+	go pumpRunPTY(master, filepath.Join(t.TempDir(), "run.log"), tty)
+	t.Cleanup(func() {
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+		srv.app.closeRunTTY(runID, -1)
+	})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && !bytes.Contains(tty.snapshot(), []byte("345 ops/s")) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !bytes.Contains(tty.snapshot(), []byte("345 ops/s")) {
+		t.Fatalf("helper never painted the TUI: %q", tty.snapshot())
+	}
+	// The helper stays quiet after the first paint, like a mid-run attach
+	// between TUI redraws. The viewer must still receive the painted screen.
+	starts := srv.starts.get()
+	conn := mustDial(t, srv.port)
+	out := readUntil(t, conn, "345 ops/s")
+	if !strings.Contains(normalizeTerminal(out), "21.6 MiB/s") {
+		t.Fatalf("replay missing bandwidth: %q", normalizeTerminal(out))
+	}
+	if srv.starts.get() != starts {
+		t.Fatalf("attaching to the dashboard run started a new TUI process")
 	}
 }
 

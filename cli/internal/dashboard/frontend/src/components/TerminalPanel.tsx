@@ -63,12 +63,16 @@ export function cornerDockOffset(height: number, marginBottom = 0, gap = 16): st
  * benchmark. If a dashboard run is in progress, Show TUI attaches to that
  * run; hiding the panel leaves the run running. With no run, Show TUI starts
  * a standalone spt TUI, and hiding the panel stops that standalone process.
+ * While a dashboard run is in progress the panel opens on its own so the live
+ * metrics TUI is visible without an extra click.
  */
 export function TerminalPanel() {
   const info = useQuery({
     queryKey: queryKeys.terminal,
     queryFn: ({ signal }) => getTerminalInfo(signal),
-    staleTime: Number.POSITIVE_INFINITY,
+    staleTime: 0,
+    refetchInterval: (query) =>
+      query.state.data?.enabled === true ? 2_000 : false,
     retry: false,
   });
   if (info.data?.enabled !== true) return null;
@@ -113,10 +117,16 @@ function TerminalDock({ limit, runID }: { limit: number; runID: string }) {
   }, [open, detail, runID]);
 
   useEffect(() => {
-    if (open && runID && runID !== seenRun.current) {
-      setPhase("connecting");
-      setDetail("");
-      setSession((value) => value + 1);
+    if (runID) {
+      if (!open) {
+        setOpen(true);
+        setPhase("connecting");
+        setDetail("");
+      } else if (runID !== seenRun.current) {
+        setPhase("connecting");
+        setDetail("");
+        setSession((value) => value + 1);
+      }
     }
     seenRun.current = runID;
   }, [open, runID]);
@@ -288,7 +298,7 @@ function TerminalDock({ limit, runID }: { limit: number; runID: string }) {
             ref={screenRef}
             role="region"
             aria-label="Interactive spt TUI"
-            className="h-80 overflow-hidden rounded-md bg-[#0e1520] max-[47.5rem]:h-60 [&_.xterm]:h-full"
+            className="h-[32rem] overflow-hidden rounded-md bg-[#0e1520] max-[47.5rem]:h-[22rem] [&_.xterm]:h-full"
           />
         </div>
       )}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -19,31 +20,41 @@ type runTTY struct {
 	master *os.File
 	mu     sync.Mutex
 	subs   map[chan []byte]struct{}
+	screen []byte
+	cols   uint16
+	rows   uint16
 	exit   int
 	done   chan struct{}
 }
+
+// runTTYScreenCap is the most PTY output kept so a late viewer can be shown
+// the current TUI rather than a blank panel until the next redraw.
+const runTTYScreenCap = 256 * 1024
 
 func newRunTTY(runID string, master *os.File) *runTTY {
 	return &runTTY{
 		runID:  runID,
 		master: master,
 		subs:   map[chan []byte]struct{}{},
+		cols:   defaultTerminalCols,
+		rows:   defaultTerminalRows,
 		exit:   -1,
 		done:   make(chan struct{}),
 	}
 }
 
-func (t *runTTY) subscribe() (<-chan []byte, func()) {
+func (t *runTTY) subscribe() (snapshot []byte, live <-chan []byte, unsub func()) {
 	ch := make(chan []byte, 32)
 	t.mu.Lock()
+	snapshot = append([]byte(nil), t.screen...)
 	if t.subs == nil {
 		t.mu.Unlock()
 		close(ch)
-		return ch, func() {}
+		return snapshot, ch, func() {}
 	}
 	t.subs[ch] = struct{}{}
 	t.mu.Unlock()
-	return ch, func() {
+	return snapshot, ch, func() {
 		t.mu.Lock()
 		if _, ok := t.subs[ch]; ok {
 			delete(t.subs, ch)
@@ -53,6 +64,41 @@ func (t *runTTY) subscribe() (<-chan []byte, func()) {
 	}
 }
 
+func (t *runTTY) snapshot() []byte {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]byte(nil), t.screen...)
+}
+
+func appendRunScreen(buf, chunk []byte) []byte {
+	buf = append(buf, chunk...)
+	if i := lastScreenReset(buf); i > 0 {
+		out := make([]byte, len(buf)-i)
+		copy(out, buf[i:])
+		buf = out
+	}
+	if len(buf) <= runTTYScreenCap {
+		return buf
+	}
+	out := make([]byte, runTTYScreenCap)
+	copy(out, buf[len(buf)-runTTYScreenCap:])
+	return out
+}
+
+func lastScreenReset(b []byte) int {
+	last := -1
+	for _, pat := range [][]byte{
+		[]byte("\x1bc"),
+		[]byte("\x1b[2J"),
+		[]byte("\x1b[3J"),
+	} {
+		if i := bytes.LastIndex(b, pat); i > last {
+			last = i
+		}
+	}
+	return last
+}
+
 func (t *runTTY) publish(chunk []byte) {
 	if len(chunk) == 0 {
 		return
@@ -60,6 +106,7 @@ func (t *runTTY) publish(chunk []byte) {
 	copied := append([]byte(nil), chunk...)
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.screen = appendRunScreen(t.screen, copied)
 	for ch := range t.subs {
 		select {
 		case ch <- copied:
@@ -83,11 +130,34 @@ func (t *runTTY) write(p []byte) error {
 func (t *runTTY) resize(cols, rows uint16) error {
 	t.mu.Lock()
 	master := t.master
+	t.cols, t.rows = cols, rows
 	t.mu.Unlock()
 	if master == nil {
 		return io.ErrClosedPipe
 	}
 	return resizeTerminal(master, cols, rows)
+}
+
+// refresh nudges the run TUI to repaint. A resize to the current size does
+// not always deliver SIGWINCH, so the size is changed and restored.
+func (t *runTTY) refresh() {
+	t.mu.Lock()
+	cols, rows := t.cols, t.rows
+	t.mu.Unlock()
+	if cols == 0 {
+		cols = defaultTerminalCols
+	}
+	if rows == 0 {
+		rows = defaultTerminalRows
+	}
+	alt := rows
+	if alt < maxTerminalDim {
+		alt++
+	} else if alt > minTerminalDim {
+		alt--
+	}
+	_ = t.resize(cols, alt)
+	_ = t.resize(cols, rows)
 }
 
 func (t *runTTY) finish(code int) {
@@ -175,12 +245,20 @@ func (a *app) serveRunTTY(conn *websocket.Conn, session *terminalSession, tty *r
 		return
 	}
 	conn.SetReadLimit(terminalMaxMessage)
-	output, unsub := tty.subscribe()
+	snapshot, output, unsub := tty.subscribe()
 	defer unsub()
-	_ = tty.resize(defaultTerminalCols, defaultTerminalRows)
 	outputErr := make(chan error, 1)
 	inputErr := make(chan error, 1)
 	go func() {
+		if len(snapshot) > 0 {
+			writeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			werr := conn.Write(writeCtx, websocket.MessageBinary, snapshot)
+			cancel()
+			if werr != nil {
+				outputErr <- werr
+				return
+			}
+		}
 		for chunk := range output {
 			writeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			werr := conn.Write(writeCtx, websocket.MessageBinary, chunk)
@@ -192,6 +270,7 @@ func (a *app) serveRunTTY(conn *websocket.Conn, session *terminalSession, tty *r
 		}
 		outputErr <- io.EOF
 	}()
+	tty.refresh()
 	go func() { inputErr <- pumpRunInput(a.terminals.ctx, conn, tty) }()
 	select {
 	case <-a.terminals.ctx.Done():

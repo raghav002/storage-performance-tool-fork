@@ -253,7 +253,7 @@ export function HelpAssistant({
           radius="md"
           role="dialog"
           aria-label="Help"
-          className="flex max-h-[min(36rem,calc(100vh-40px))] w-[min(22.5rem,calc(100vw-32px))] flex-col"
+          className="flex max-h-[min(36rem,calc(100vh-var(--spt-corner-dock-bottom,1.25rem)-1rem))] w-[min(22.5rem,calc(100vw-32px))] flex-col overflow-hidden"
           onKeyDown={(event) => {
             if (event.key === "Escape") setOpen(false);
           }}

@@ -68,7 +68,7 @@ export function AssistantDock() {
           radius="md"
           role="dialog"
           aria-label={tab === "ask" ? "Ask" : "Help"}
-          className="flex max-h-[min(36rem,calc(100vh-40px))] w-[min(26rem,calc(100vw-32px))] flex-col"
+          className="flex max-h-[min(36rem,calc(100vh-var(--spt-corner-dock-bottom,1.25rem)-1rem))] w-[min(26rem,calc(100vw-32px))] flex-col overflow-hidden"
           style={{ display: open ? "flex" : "none" }}
         >
           <Group

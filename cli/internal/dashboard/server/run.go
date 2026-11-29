@@ -336,12 +336,27 @@ func unlockClose(f *os.File) {
 	}
 }
 
+// runDisplayFlags is "--headless" when the in-dashboard TUI is off. When the
+// TUI is on, the run is started on a PTY and these flags are omitted so the
+// child paints the same live metrics TUI as a CLI `spt run`.
+func (a *app) runDisplayFlags() []string {
+	if a.terminalEnabled {
+		return nil
+	}
+	return []string{"--headless"}
+}
+
 func (a *app) buildArgv(runDir, runID string, o options, target map[string]any) []string {
+	display := a.runDisplayFlags()
 	if o.Driver == driverMock {
 		// "spt run mock" selects the dummy-mock driver; it takes no endpoint, bucket, or credentials.
-		return []string{a.sptBin, "run", "mock", "--headless", "--object-count", strconv.Itoa(o.ObjectCount), "--object-size", o.ObjectSize, "--threads", strconv.Itoa(o.Threads), "--test-hosts", targetHosts(target), "--service-threads", strconv.Itoa(o.Threads), "--auto-terminate-seconds", strconv.Itoa(o.MaxRuntimeSeconds), "--label", sourceDashboard, "--results-dir", runDir}
+		argv := []string{a.sptBin, "run", "mock"}
+		argv = append(argv, display...)
+		return append(argv, "--object-count", strconv.Itoa(o.ObjectCount), "--object-size", o.ObjectSize, "--threads", strconv.Itoa(o.Threads), "--test-hosts", targetHosts(target), "--service-threads", strconv.Itoa(o.Threads), "--auto-terminate-seconds", strconv.Itoa(o.MaxRuntimeSeconds), "--label", sourceDashboard, "--results-dir", runDir)
 	}
-	return []string{a.sptBin, "run", driverWriteVerify, "--headless", "--endpoints", fmt.Sprint(target["endpoint"]), "--bucket", fmt.Sprint(target["bucket"]), "--prefix", "dashboard/" + runID + "/", "--object-count", strconv.Itoa(o.ObjectCount), "--object-size", o.ObjectSize, "--threads", strconv.Itoa(o.Threads), "--test-hosts", targetHosts(target), "--service-threads", strconv.Itoa(o.Threads), "--auto-terminate-seconds", strconv.Itoa(o.MaxRuntimeSeconds), "--s3-driver", "default", "--auth-version", "4", "--object-data-compressibility", "0", "--object-data-dedupable=true", "--cleanup", "--label", "dashboard", "--results-dir", runDir}
+	argv := []string{a.sptBin, "run", driverWriteVerify}
+	argv = append(argv, display...)
+	return append(argv, "--endpoints", fmt.Sprint(target["endpoint"]), "--bucket", fmt.Sprint(target["bucket"]), "--prefix", "dashboard/"+runID+"/", "--object-count", strconv.Itoa(o.ObjectCount), "--object-size", o.ObjectSize, "--threads", strconv.Itoa(o.Threads), "--test-hosts", targetHosts(target), "--service-threads", strconv.Itoa(o.Threads), "--auto-terminate-seconds", strconv.Itoa(o.MaxRuntimeSeconds), "--s3-driver", "default", "--auth-version", "4", "--object-data-compressibility", "0", "--object-data-dedupable=true", "--cleanup", "--label", "dashboard", "--results-dir", runDir)
 }
 
 func (a *app) childEnvironment(o options, target map[string]any) []string {

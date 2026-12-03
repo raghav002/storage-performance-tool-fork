@@ -125,7 +125,7 @@ func (a *app) handleRun(w http.ResponseWriter, r *http.Request) {
 	cmd.Dir = a.root
 	cmd.Env = a.childEnvironment(opts, target)
 	cmd.Stdin = nil
-	stdout, err := cmd.StdoutPipe()
+	stdout, runTTY, err := a.startRunProcess(cmd, lock, runID, logPath)
 	if err != nil {
 		_ = os.RemoveAll(runDir)
 		unlockClose(lock)
@@ -133,17 +133,12 @@ func (a *app) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]any{keyError: "Could not start SPT on the VM: " + err.Error()})
 		return
 	}
-	cmd.Stderr = cmd.Stdout
-	prepareProcess(cmd, lock)
-	if err = cmd.Start(); err != nil {
-		_ = os.RemoveAll(runDir)
-		unlockClose(lock)
-		a.mu.Unlock()
-		writeJSON(w, 500, map[string]any{keyError: "Could not start SPT on the VM: " + err.Error()})
-		return
-	}
 	drained := make(chan struct{})
-	go func() { defer close(drained); drainOutput(stdout, logPath) }()
+	if runTTY != nil {
+		go func() { defer close(drained); pumpRunPTY(runTTY.ptmx, logPath, runTTY) }()
+	} else {
+		go func() { defer close(drained); drainOutput(stdout, logPath) }()
+	}
 	started := time.Now().UTC()
 	job := map[string]any{keyRunID: runID, keyStatus: jobRunning, "created_at": started.Format(time.RFC3339Nano), keyStartedAt: started.Format(time.RFC3339Nano), "started_epoch": float64(started.UnixNano()) / 1e9, "pid": cmd.Process.Pid, "returncode": nil, keyOptions: opts, "prefix": "dashboard/" + runID + "/", "results_dir": runDir, "log_file": logPath, keyMessage: "SPT workload started on the configured environment.", keyPhase: "SPT setup"}
 	if err := a.writeState(job); err != nil {
@@ -160,6 +155,9 @@ func (a *app) handleRun(w http.ResponseWriter, r *http.Request) {
 	a.activeJob = job
 	a.activeCmd = cmd
 	a.activeLock = lock
+	if runTTY != nil {
+		a.runTTY = runTTY
+	}
 	a.liveRunID = ""
 	a.liveSamples = nil
 	a.liveSignature = ""
@@ -338,12 +336,27 @@ func unlockClose(f *os.File) {
 	}
 }
 
+// runDisplayFlags is "--headless" when the in-dashboard TUI is off. When the
+// TUI is on, the run is started on a PTY and these flags are omitted so the
+// child paints the same live metrics TUI as a CLI `spt run`.
+func (a *app) runDisplayFlags() []string {
+	if a.terminalEnabled {
+		return nil
+	}
+	return []string{"--headless"}
+}
+
 func (a *app) buildArgv(runDir, runID string, o options, target map[string]any) []string {
+	display := a.runDisplayFlags()
 	if o.Driver == driverMock {
 		// "spt run mock" selects the dummy-mock driver; it takes no endpoint, bucket, or credentials.
-		return []string{a.sptBin, "run", "mock", "--headless", "--object-count", strconv.Itoa(o.ObjectCount), "--object-size", o.ObjectSize, "--threads", strconv.Itoa(o.Threads), "--test-hosts", targetHosts(target), "--service-threads", strconv.Itoa(o.Threads), "--auto-terminate-seconds", strconv.Itoa(o.MaxRuntimeSeconds), "--label", sourceDashboard, "--results-dir", runDir}
+		argv := []string{a.sptBin, "run", "mock"}
+		argv = append(argv, display...)
+		return append(argv, "--object-count", strconv.Itoa(o.ObjectCount), "--object-size", o.ObjectSize, "--threads", strconv.Itoa(o.Threads), "--test-hosts", targetHosts(target), "--service-threads", strconv.Itoa(o.Threads), "--auto-terminate-seconds", strconv.Itoa(o.MaxRuntimeSeconds), "--label", sourceDashboard, "--results-dir", runDir)
 	}
-	return []string{a.sptBin, "run", driverWriteVerify, "--headless", "--endpoints", fmt.Sprint(target["endpoint"]), "--bucket", fmt.Sprint(target["bucket"]), "--prefix", "dashboard/" + runID + "/", "--object-count", strconv.Itoa(o.ObjectCount), "--object-size", o.ObjectSize, "--threads", strconv.Itoa(o.Threads), "--test-hosts", targetHosts(target), "--service-threads", strconv.Itoa(o.Threads), "--auto-terminate-seconds", strconv.Itoa(o.MaxRuntimeSeconds), "--s3-driver", "default", "--auth-version", "4", "--object-data-compressibility", "0", "--object-data-dedupable=true", "--cleanup", "--label", "dashboard", "--results-dir", runDir}
+	argv := []string{a.sptBin, "run", driverWriteVerify}
+	argv = append(argv, display...)
+	return append(argv, "--endpoints", fmt.Sprint(target["endpoint"]), "--bucket", fmt.Sprint(target["bucket"]), "--prefix", "dashboard/"+runID+"/", "--object-count", strconv.Itoa(o.ObjectCount), "--object-size", o.ObjectSize, "--threads", strconv.Itoa(o.Threads), "--test-hosts", targetHosts(target), "--service-threads", strconv.Itoa(o.Threads), "--auto-terminate-seconds", strconv.Itoa(o.MaxRuntimeSeconds), "--s3-driver", "default", "--auth-version", "4", "--object-data-compressibility", "0", "--object-data-dedupable=true", "--cleanup", "--label", "dashboard", "--results-dir", runDir)
 }
 
 func (a *app) childEnvironment(o options, target map[string]any) []string {

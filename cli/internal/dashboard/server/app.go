@@ -109,6 +109,17 @@ type app struct {
 	liveSamples   []map[string]any
 	liveSignature string
 	liveDirty     bool
+
+	// terminalEnabled is the opt-in gate for the in-dashboard TUI. The HTTP
+	// handlers refuse to start a process when it is false.
+	terminalEnabled bool
+	// terminalCommand overrides the TUI process in tests. Nil runs spt with
+	// no arguments.
+	terminalCommand func() *exec.Cmd
+	terminals       *terminalHub
+	// runTTY is the PTY of the dashboard-started spt run, when --terminal is
+	// on and the run could be started with a terminal. Viewers attach to it.
+	runTTY *runTTY
 }
 
 func executable(path string) bool {

@@ -138,6 +138,20 @@ The three numbers can be changed in the compare view for one comparison, or as d
 { "compare": { "threshold_pct": 10, "latency_floor_us": 500, "min_ops": 10 } }
 ```
 
+## In-dashboard TUI (experimental)
+
+The dashboard can show the real `spt` TUI in the browser. It is **off** unless you start the dashboard with `--terminal` or `DASHBOARD_TERMINAL=1` (`true`, `yes`, and `on` also enable it). An explicit `--terminal=false` wins over the environment variable.
+
+```sh
+spt dashboard --no-browser --terminal
+```
+
+When it is off the panel is not shown at all. When it is on, a **TUI** bar sits at the bottom of every page with an Idle, Connecting, Connected, Disconnected, Exited, or Error badge. Opening the dashboard or the panel never starts a benchmark. If a dashboard run is already in progress, **Show TUI** attaches to that same `spt run` TUI, with the same run ID and live progress as a CLI run. Hiding the panel leaves the dashboard run running. When no dashboard run is in progress, **Show TUI** starts a standalone `spt` TUI; **Hide TUI**, closing the tab, or stopping the dashboard kills that standalone TUI. Reconnect starts a new standalone session unless a dashboard run is in progress. At most two sessions can be open.
+
+The panel is not a shell. The server runs the `spt` binary with no arguments, which is the interactive TUI, and it ignores query strings, extra JSON fields, and headers that try to name another program. Keystrokes are not logged. The server listens on `127.0.0.1` only. The TUI socket also requires a loopback `Host` and a same-origin `Origin` header, which a browser sends for a WebSocket on this page.
+
+This is still command execution in the browser. Leave it off on a shared machine. Anyone who can open the dashboard can type into the TUI, including starting benchmarks. Closing the panel sends the TUI SIGTERM and then SIGKILL. A container that the TUI handed to Docker can keep running, because Docker owns it rather than the TUI process group. The same is true of any process that daemonizes out of that group. Windows has no POSIX PTY, so the panel cannot start there.
+
 ## Run logs
 
 The live dashboard has a collapsed **Errors and logs** panel, and catalog **Details** shows a run's logs. Both filter by level (All, WARN+, ERROR), show at most the last 200 matching lines (up to 2,000 via the API), and name the files they read. While a run is active the live view shows the dashboard-captured console output; afterwards it reads SPT's `*.messages.log` and `*.errors.log` from the results folder. Values that look like credentials are redacted before they leave the server.
@@ -156,6 +170,8 @@ All endpoints answer only on loopback with a loopback `Host` header; any other h
 | `GET /api/runs/{id}/log?level=all\|warn\|error&tail=N&source=console\|results` | Logs for a dashboard run |
 | `POST /api/attach`, `DELETE /api/attach` | Read-only monitoring of a CLI run |
 | `GET /api/catalog?q=&source=&workload=&status=` | Results catalog |
+| `GET /api/terminal` | Whether the in-dashboard TUI is enabled, the session limit, and how many sessions are open |
+| `GET /api/terminal/ws` | WebSocket to the real `spt` TUI. 403 when `--terminal` is off, 404 when the URL has a query string, 429 at the two-session limit |
 | `GET /api/catalog/run?id=` | One catalog run |
 | `GET /api/catalog/compare?id=A&id=B[&id=…]&baseline=A&threshold_pct=&latency_floor_us=&min_ops=` | Compare 2–6 runs |
 | `GET /api/catalog/log?id=&level=&tail=` | Engine logs for a catalog run |

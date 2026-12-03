@@ -47,6 +47,7 @@ func (a *app) watchProcess(runID string, cmd *exec.Cmd, lock *os.File, drained <
 			code = -1
 		}
 	}
+	a.closeRunTTY(runID, code)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	status, message := finalStatus(err, a.stopping)

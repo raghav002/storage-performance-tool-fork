@@ -832,17 +832,17 @@ func TestTerminalAttachesToDashboardRun(t *testing.T) {
 	srv := startTermServer(t, true, "echo")
 	cmd := helperCommand("echo")
 	prepareProcess(cmd, nil)
-	master, err := startRunPTY(cmd, defaultTerminalCols, defaultTerminalRows)
+	ptmx, err := startRunPTY(cmd, defaultTerminalCols, defaultTerminalRows)
 	if err != nil {
 		t.Fatal(err)
 	}
 	runID := "mt-dashboard-20261127T180000-abcd"
-	tty := newRunTTY(runID, master)
+	tty := newRunTTY(runID, ptmx)
 	srv.app.mu.Lock()
 	srv.app.runTTY = tty
 	srv.app.activeCmd = cmd
 	srv.app.mu.Unlock()
-	go pumpRunPTY(master, filepath.Join(t.TempDir(), "run.log"), tty)
+	go pumpRunPTY(ptmx, filepath.Join(t.TempDir(), "run.log"), tty)
 	t.Cleanup(func() {
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
@@ -882,17 +882,17 @@ func TestTerminalReplaysDashboardRunScreen(t *testing.T) {
 	srv := startTermServer(t, true, "echo")
 	cmd := helperCommand("hold-metrics")
 	prepareProcess(cmd, nil)
-	master, err := startRunPTY(cmd, defaultTerminalCols, defaultTerminalRows)
+	ptmx, err := startRunPTY(cmd, defaultTerminalCols, defaultTerminalRows)
 	if err != nil {
 		t.Fatal(err)
 	}
 	runID := "mt-dashboard-hold-metrics"
-	tty := newRunTTY(runID, master)
+	tty := newRunTTY(runID, ptmx)
 	srv.app.mu.Lock()
 	srv.app.runTTY = tty
 	srv.app.activeCmd = cmd
 	srv.app.mu.Unlock()
-	go pumpRunPTY(master, filepath.Join(t.TempDir(), "run.log"), tty)
+	go pumpRunPTY(ptmx, filepath.Join(t.TempDir(), "run.log"), tty)
 	t.Cleanup(func() {
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()

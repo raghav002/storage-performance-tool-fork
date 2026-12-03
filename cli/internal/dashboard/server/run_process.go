@@ -13,9 +13,9 @@ func (a *app) startRunProcess(cmd *exec.Cmd, lock *os.File, runID, logPath strin
 	_ = logPath
 	if a.terminalEnabled {
 		prepareProcess(cmd, lock)
-		master, err := startRunPTY(cmd, defaultTerminalCols, defaultTerminalRows)
+		ptmx, err := startRunPTY(cmd, defaultTerminalCols, defaultTerminalRows)
 		if err == nil {
-			return master, newRunTTY(runID, master), nil
+			return ptmx, newRunTTY(runID, ptmx), nil
 		}
 		// Fall back to a pipe so the run still starts. The TUI panel will
 		// open a standalone spt session instead of attaching to this run.

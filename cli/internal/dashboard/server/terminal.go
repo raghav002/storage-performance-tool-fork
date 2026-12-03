@@ -104,7 +104,7 @@ func (h terminalHijacker) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 type terminalSession struct {
 	mu       sync.Mutex
 	cmd      *exec.Cmd
-	master   *os.File
+	ptmx     *os.File
 	conn     *websocket.Conn
 	procOnce sync.Once
 	connOnce sync.Once
@@ -123,9 +123,9 @@ func (s *terminalSession) exitCode() int {
 func (s *terminalSession) stopProcess() {
 	s.procOnce.Do(func() {
 		s.mu.Lock()
-		cmd, master := s.cmd, s.master
+		cmd, ptmx := s.cmd, s.ptmx
 		s.mu.Unlock()
-		terminateTerminal(cmd, master)
+		terminateTerminal(cmd, ptmx)
 	})
 }
 
@@ -174,7 +174,7 @@ func (h *terminalHub) reserve() (*terminalSession, error) {
 	return session, nil
 }
 
-func (h *terminalHub) attach(session *terminalSession, cmd *exec.Cmd, master *os.File, conn *websocket.Conn) error {
+func (h *terminalHub) attach(session *terminalSession, cmd *exec.Cmd, ptmx *os.File, conn *websocket.Conn) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.ctx.Err() != nil {
@@ -182,7 +182,7 @@ func (h *terminalHub) attach(session *terminalSession, cmd *exec.Cmd, master *os
 	}
 	session.mu.Lock()
 	session.cmd = cmd
-	session.master = master
+	session.ptmx = ptmx
 	session.conn = conn
 	session.mu.Unlock()
 	return nil
@@ -311,21 +311,21 @@ func (a *app) serveTerminal(conn *websocket.Conn, session *terminalSession) {
 	}
 	defer a.terminals.release(session)
 	cmd := a.newTerminalCommand()
-	master, err := startTerminalPTY(cmd, defaultTerminalCols, defaultTerminalRows)
+	ptmx, err := startTerminalPTY(cmd, defaultTerminalCols, defaultTerminalRows)
 	if err != nil {
 		_ = conn.Close(websocket.StatusInternalError, terminalStartError)
 		return
 	}
-	if err := a.terminals.attach(session, cmd, master, conn); err != nil {
-		terminateTerminal(cmd, master)
+	if err := a.terminals.attach(session, cmd, ptmx, conn); err != nil {
+		terminateTerminal(cmd, ptmx)
 		_ = conn.Close(websocket.StatusGoingAway, terminalClosedError)
 		return
 	}
 	conn.SetReadLimit(terminalMaxMessage)
 	outputErr := make(chan error, 1)
 	inputErr := make(chan error, 1)
-	go func() { outputErr <- pumpTerminalOutput(conn, master) }()
-	go func() { inputErr <- pumpTerminalInput(a.terminals.ctx, conn, master) }()
+	go func() { outputErr <- pumpTerminalOutput(conn, ptmx) }()
+	go func() { inputErr <- pumpTerminalInput(a.terminals.ctx, conn, ptmx) }()
 	select {
 	case <-a.terminals.ctx.Done():
 		session.stop()
@@ -342,10 +342,10 @@ func (a *app) serveTerminal(conn *websocket.Conn, session *terminalSession) {
 	}
 }
 
-func pumpTerminalOutput(conn *websocket.Conn, master *os.File) error {
+func pumpTerminalOutput(conn *websocket.Conn, ptmx *os.File) error {
 	buf := make([]byte, 32*1024)
 	for {
-		n, err := master.Read(buf)
+		n, err := ptmx.Read(buf)
 		if n > 0 {
 			writeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			werr := conn.Write(writeCtx, websocket.MessageBinary, buf[:n])
@@ -360,7 +360,7 @@ func pumpTerminalOutput(conn *websocket.Conn, master *os.File) error {
 	}
 }
 
-func pumpTerminalInput(ctx context.Context, conn *websocket.Conn, master *os.File) error {
+func pumpTerminalInput(ctx context.Context, conn *websocket.Conn, ptmx *os.File) error {
 	for {
 		kind, data, err := conn.Read(ctx)
 		if err != nil {
@@ -371,11 +371,11 @@ func pumpTerminalInput(ctx context.Context, conn *websocket.Conn, master *os.Fil
 			if len(data) == 0 {
 				continue
 			}
-			if _, err := master.Write(data); err != nil {
+			if _, err := ptmx.Write(data); err != nil {
 				return err
 			}
 		case websocket.MessageText:
-			if err := applyTerminalControl(master, data); err != nil {
+			if err := applyTerminalControl(ptmx, data); err != nil {
 				writeTerminalError(conn)
 			}
 		default:
@@ -384,9 +384,9 @@ func pumpTerminalInput(ctx context.Context, conn *websocket.Conn, master *os.Fil
 	}
 }
 
-func applyTerminalControl(master *os.File, data []byte) error {
+func applyTerminalControl(ptmx *os.File, data []byte) error {
 	return applyTerminalResize(data, func(cols, rows uint16) error {
-		return resizeTerminal(master, cols, rows)
+		return resizeTerminal(ptmx, cols, rows)
 	})
 }
 

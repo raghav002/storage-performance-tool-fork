@@ -135,7 +135,7 @@ func (a *app) handleRun(w http.ResponseWriter, r *http.Request) {
 	}
 	drained := make(chan struct{})
 	if runTTY != nil {
-		go func() { defer close(drained); pumpRunPTY(runTTY.master, logPath, runTTY) }()
+		go func() { defer close(drained); pumpRunPTY(runTTY.ptmx, logPath, runTTY) }()
 	} else {
 		go func() { defer close(drained); drainOutput(stdout, logPath) }()
 	}

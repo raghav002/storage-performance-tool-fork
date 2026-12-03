@@ -16,12 +16,12 @@ func resizeTerminal(_ *os.File, _, _ uint16) error {
 	return errors.New("the dashboard TUI panel needs a POSIX PTY")
 }
 
-func terminateTerminal(cmd *exec.Cmd, master *os.File) {
+func terminateTerminal(cmd *exec.Cmd, ptmx *os.File) {
 	if cmd != nil && cmd.Process != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 	}
-	if master != nil {
-		_ = master.Close()
+	if ptmx != nil {
+		_ = ptmx.Close()
 	}
 }

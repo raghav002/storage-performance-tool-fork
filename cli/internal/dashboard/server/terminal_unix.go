@@ -15,8 +15,8 @@ func startTerminalPTY(cmd *exec.Cmd, cols, rows uint16) (*os.File, error) {
 	return pty.StartWithSize(cmd, &pty.Winsize{Cols: cols, Rows: rows})
 }
 
-func resizeTerminal(master *os.File, cols, rows uint16) error {
-	return pty.Setsize(master, &pty.Winsize{Cols: cols, Rows: rows})
+func resizeTerminal(ptmx *os.File, cols, rows uint16) error {
+	return pty.Setsize(ptmx, &pty.Winsize{Cols: cols, Rows: rows})
 }
 
 func signalGroup(pid int, sig syscall.Signal) error {
@@ -30,9 +30,9 @@ func signalGroup(pid int, sig syscall.Signal) error {
 // still running after the grace period. Closing the PTY unblocks readers.
 // Processes that leave the group (a double-fork, or a container held by
 // dockerd) are not children of this PTY and are not stopped here.
-func terminateTerminal(cmd *exec.Cmd, master *os.File) {
-	if master != nil {
-		_ = master.Close()
+func terminateTerminal(cmd *exec.Cmd, ptmx *os.File) {
+	if ptmx != nil {
+		_ = ptmx.Close()
 	}
 	if cmd == nil || cmd.Process == nil {
 		return

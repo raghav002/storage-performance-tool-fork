@@ -52,7 +52,11 @@ const phaseBadge: Record<TerminalPhase, { label: string; color: string }> = {
 };
 
 /** Offset used by the Help/Ask dock so it sits above this sticky TUI bar. */
-export function cornerDockOffset(height: number, marginBottom = 0, gap = 16): string {
+export function cornerDockOffset(
+  height: number,
+  marginBottom = 0,
+  gap = 16,
+): string {
   return `${Math.max(0, Math.ceil(height + marginBottom + gap))}px`;
 }
 
@@ -91,14 +95,15 @@ function TerminalDock({ limit, runID }: { limit: number; runID: string }) {
   const [detail, setDetail] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
-  const seenRun = useRef(runID);
+  const [seenRun, setSeenRun] = useState(runID);
 
   useEffect(() => {
     const apply = () => {
       const el = rootRef.current;
       if (!el) return;
       const height = el.getBoundingClientRect().height;
-      const marginBottom = Number.parseFloat(getComputedStyle(el).marginBottom) || 0;
+      const marginBottom =
+        Number.parseFloat(getComputedStyle(el).marginBottom) || 0;
       document.documentElement.style.setProperty(
         "--spt-corner-dock-bottom",
         cornerDockOffset(height, marginBottom),
@@ -106,7 +111,9 @@ function TerminalDock({ limit, runID }: { limit: number; runID: string }) {
     };
     apply();
     const observer =
-      typeof ResizeObserver === "function" ? new ResizeObserver(apply) : undefined;
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(apply)
+        : undefined;
     if (rootRef.current && observer) observer.observe(rootRef.current);
     window.addEventListener("resize", apply);
     return () => {
@@ -116,20 +123,18 @@ function TerminalDock({ limit, runID }: { limit: number; runID: string }) {
     };
   }, [open, detail, runID]);
 
-  useEffect(() => {
-    if (runID) {
-      if (!open) {
-        setOpen(true);
-        setPhase("connecting");
-        setDetail("");
-      } else if (runID !== seenRun.current) {
-        setPhase("connecting");
-        setDetail("");
-        setSession((value) => value + 1);
-      }
+  // React to a dashboard run starting or changing while rendering, not in an
+  // effect, so the state updates do not cascade through an extra render.
+  if (runID && (!open || runID !== seenRun)) {
+    if (!open) {
+      setOpen(true);
+    } else {
+      setSession((value) => value + 1);
     }
-    seenRun.current = runID;
-  }, [open, runID]);
+    setPhase("connecting");
+    setDetail("");
+  }
+  if (runID !== seenRun) setSeenRun(runID);
 
   useEffect(() => {
     if (!open || !screenRef.current) return;

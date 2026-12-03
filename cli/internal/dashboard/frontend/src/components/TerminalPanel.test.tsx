@@ -13,7 +13,11 @@ import type { ReactNode } from "react";
 import { apiClient } from "../api/client";
 import { queryClient } from "../api/queryClient";
 import { theme } from "../theme";
-import { TerminalPanel, cornerDockOffset, terminalSocketURL } from "./TerminalPanel";
+import {
+  TerminalPanel,
+  cornerDockOffset,
+  terminalSocketURL,
+} from "./TerminalPanel";
 
 const { FakeTerminal, FakeSocket } = vi.hoisted(() => {
   type HoistedHandler = (value?: unknown) => void;
@@ -228,10 +232,14 @@ describe("TerminalPanel", () => {
       run_id: "mt-dashboard-hold",
     });
     render(<TerminalPanel />);
-    expect(await screen.findByRole("button", { name: "Hide TUI" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Hide TUI" }),
+    ).toBeTruthy();
     await waitFor(() => expect(FakeSocket.sockets).toHaveLength(1));
     expect(screen.getByText("Attaching to the dashboard run.")).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Interactive spt TUI" })).toBeTruthy();
+    expect(
+      screen.getByRole("region", { name: "Interactive spt TUI" }),
+    ).toBeTruthy();
     FakeSocket.sockets[0].open();
     expect(
       await screen.findByText(
@@ -252,11 +260,15 @@ describe("TerminalPanel", () => {
     const view = render(<TerminalPanel />);
     await screen.findByRole("button", { name: "Show TUI" });
     expect(
-      document.documentElement.style.getPropertyValue("--spt-corner-dock-bottom"),
+      document.documentElement.style.getPropertyValue(
+        "--spt-corner-dock-bottom",
+      ),
     ).toMatch(/px$/);
     view.unmount();
     expect(
-      document.documentElement.style.getPropertyValue("--spt-corner-dock-bottom"),
+      document.documentElement.style.getPropertyValue(
+        "--spt-corner-dock-bottom",
+      ),
     ).toBe("");
   });
 });

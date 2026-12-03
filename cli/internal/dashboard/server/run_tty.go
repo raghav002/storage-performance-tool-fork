@@ -17,7 +17,7 @@ import (
 // same run ID and live progress. Closing a viewer does not stop the run.
 type runTTY struct {
 	runID  string
-	master *os.File
+	ptmx   *os.File
 	mu     sync.Mutex
 	subs   map[chan []byte]struct{}
 	screen []byte
@@ -31,15 +31,15 @@ type runTTY struct {
 // the current TUI rather than a blank panel until the next redraw.
 const runTTYScreenCap = 256 * 1024
 
-func newRunTTY(runID string, master *os.File) *runTTY {
+func newRunTTY(runID string, ptmx *os.File) *runTTY {
 	return &runTTY{
-		runID:  runID,
-		master: master,
-		subs:   map[chan []byte]struct{}{},
-		cols:   defaultTerminalCols,
-		rows:   defaultTerminalRows,
-		exit:   -1,
-		done:   make(chan struct{}),
+		runID: runID,
+		ptmx:  ptmx,
+		subs:  map[chan []byte]struct{}{},
+		cols:  defaultTerminalCols,
+		rows:  defaultTerminalRows,
+		exit:  -1,
+		done:  make(chan struct{}),
 	}
 }
 
@@ -118,24 +118,24 @@ func (t *runTTY) publish(chunk []byte) {
 
 func (t *runTTY) write(p []byte) error {
 	t.mu.Lock()
-	master := t.master
+	ptmx := t.ptmx
 	t.mu.Unlock()
-	if master == nil {
+	if ptmx == nil {
 		return io.ErrClosedPipe
 	}
-	_, err := master.Write(p)
+	_, err := ptmx.Write(p)
 	return err
 }
 
 func (t *runTTY) resize(cols, rows uint16) error {
 	t.mu.Lock()
-	master := t.master
+	ptmx := t.ptmx
 	t.cols, t.rows = cols, rows
 	t.mu.Unlock()
-	if master == nil {
+	if ptmx == nil {
 		return io.ErrClosedPipe
 	}
-	return resizeTerminal(master, cols, rows)
+	return resizeTerminal(ptmx, cols, rows)
 }
 
 // refresh nudges the run TUI to repaint. A resize to the current size does
@@ -211,11 +211,11 @@ func (a *app) closeRunTTY(runID string, code int) {
 	tty.finish(code)
 }
 
-func pumpRunPTY(master *os.File, logPath string, tty *runTTY) {
-	if master == nil {
+func pumpRunPTY(ptmx *os.File, logPath string, tty *runTTY) {
+	if ptmx == nil {
 		return
 	}
-	defer func() { _ = master.Close() }()
+	defer func() { _ = ptmx.Close() }()
 	var logW io.Writer = io.Discard
 	if logPath != "" {
 		f, err := os.OpenFile(logPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600) // #nosec G304 -- state directory plus a server-generated run ID
@@ -226,7 +226,7 @@ func pumpRunPTY(master *os.File, logPath string, tty *runTTY) {
 	}
 	buf := make([]byte, 32*1024)
 	for {
-		n, err := master.Read(buf)
+		n, err := ptmx.Read(buf)
 		if n > 0 {
 			_, _ = logW.Write(buf[:n])
 			tty.publish(buf[:n])

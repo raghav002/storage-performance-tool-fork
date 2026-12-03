@@ -16,7 +16,7 @@ func askEnvFileOwner(info os.FileInfo) error {
 	if !ok {
 		return errors.New("SPITFIRE_ASK_ENV_FILE ownership could not be checked. It was not loaded.")
 	}
-	if stat.Uid != uint32(os.Getuid()) {
+	if int64(stat.Uid) != int64(os.Getuid()) {
 		return errors.New("SPITFIRE_ASK_ENV_FILE must be owned by the dashboard user. It was not loaded.")
 	}
 	return nil

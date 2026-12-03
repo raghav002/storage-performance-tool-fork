@@ -6,7 +6,6 @@ import {
   Group,
   Paper,
   SegmentedControl,
-  Text,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { CircleHelp } from "lucide-react";
@@ -30,12 +29,9 @@ export function AssistantDock() {
   });
   const askStatus = status.data?.enabled === true ? status.data : null;
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<"help" | "ask">("help");
+  const [selectedTab, setTab] = useState<"help" | "ask">("help");
+  const tab = askStatus ? selectedTab : "help";
   const [askSeed, setAskSeed] = useState("");
-
-  useEffect(() => {
-    if (!askStatus && tab === "ask") setTab("help");
-  }, [askStatus, tab]);
 
   useEffect(() => {
     if (!open) return;
@@ -63,62 +59,56 @@ export function AssistantDock() {
       zIndex={300}
     >
       <Paper
-          withBorder
-          shadow="md"
-          radius="md"
-          role="dialog"
-          aria-label={tab === "ask" ? "Ask" : "Help"}
-          className="flex max-h-[min(36rem,calc(100vh-var(--spt-corner-dock-bottom,1.25rem)-1rem))] w-[min(26rem,calc(100vw-32px))] flex-col overflow-hidden"
-          style={{ display: open ? "flex" : "none" }}
+        withBorder
+        shadow="md"
+        radius="md"
+        role="dialog"
+        aria-label={tab === "ask" ? "Ask" : "Help"}
+        className="flex max-h-[min(36rem,calc(100vh-var(--spt-corner-dock-bottom,1.25rem)-1rem))] w-[min(26rem,calc(100vw-32px))] flex-col overflow-hidden"
+        style={{ display: open ? "flex" : "none" }}
+      >
+        <Group
+          justify="space-between"
+          px="md"
+          py="xs"
+          wrap="nowrap"
+          className="border-b border-(--spt-border-divider)"
         >
-          <Group
-            justify="space-between"
-            px="md"
-            py="xs"
-            wrap="nowrap"
-            className="border-b border-(--spt-border-divider)"
-          >
-            <SegmentedControl
-              size="xs"
-              value={tab}
-              onChange={(value) => setTab(value as "help" | "ask")}
-              data={[
-                { label: "Help", value: "help" },
-                { label: "Ask", value: "ask" },
-              ]}
-              aria-label="Help or Ask"
-            />
-            {tab === "ask" && (
-              <Group gap={6} wrap="nowrap">
-                <Badge variant="light" radius="xl">
-                  {askStatusLabel(askStatus)}
-                </Badge>
-                <Badge variant="outline" color="yellow" radius="xl">
-                  Experimental
-                </Badge>
-              </Group>
-            )}
-            <CloseButton
-              aria-label={tab === "ask" ? "Close Ask" : "Close help"}
-              onClick={() => setOpen(false)}
-            />
-          </Group>
-          <div
-            className="flex min-h-0 flex-1 flex-col"
-            hidden={tab !== "help"}
-          >
-            <HelpAssistant
-              embedded
-              onAskAboutRuns={(question) => openAsk(question)}
-            />
-          </div>
-          <div
-            className="flex min-h-0 flex-1 flex-col"
-            hidden={tab !== "ask"}
-          >
-            <AskPanel status={askStatus} initialQuestion={askSeed} />
-          </div>
-        </Paper>
+          <SegmentedControl
+            size="xs"
+            value={tab}
+            onChange={(value) => setTab(value as "help" | "ask")}
+            data={[
+              { label: "Help", value: "help" },
+              { label: "Ask", value: "ask" },
+            ]}
+            aria-label="Help or Ask"
+          />
+          {tab === "ask" && (
+            <Group gap={6} wrap="nowrap">
+              <Badge variant="light" radius="xl">
+                {askStatusLabel(askStatus)}
+              </Badge>
+              <Badge variant="outline" color="yellow" radius="xl">
+                Experimental
+              </Badge>
+            </Group>
+          )}
+          <CloseButton
+            aria-label={tab === "ask" ? "Close Ask" : "Close help"}
+            onClick={() => setOpen(false)}
+          />
+        </Group>
+        <div className="flex min-h-0 flex-1 flex-col" hidden={tab !== "help"}>
+          <HelpAssistant
+            embedded
+            onAskAboutRuns={(question) => openAsk(question)}
+          />
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col" hidden={tab !== "ask"}>
+          <AskPanel initialQuestion={askSeed} />
+        </div>
+      </Paper>
       {!open && (
         <ActionIcon
           size={48}

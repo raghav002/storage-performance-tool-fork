@@ -82,7 +82,7 @@ function AskWindow({ status }: { status: AskStatus }) {
             Experimental
           </Badge>
         </div>
-        <AskPanel status={status} />
+        <AskPanel />
       </Paper>
       <div className="flex justify-end">
         <Button
@@ -108,13 +108,12 @@ function AskWindow({ status }: { status: AskStatus }) {
 
 /** Ask conversation without a corner button, for the shared Help dock. */
 export function AskPanel({
-  status,
   initialQuestion = "",
 }: {
-  status: AskStatus;
   initialQuestion?: string;
 }) {
   const [question, setQuestion] = useState(initialQuestion);
+  const [seededQuestion, setSeededQuestion] = useState(initialQuestion);
   const [pending, setPending] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -122,16 +121,18 @@ export function AskPanel({
   const followRef = useRef(true);
   const [unseen, setUnseen] = useState(false);
 
+  // Take a new seed question from the parent while rendering, not in an effect.
+  if (initialQuestion !== seededQuestion) {
+    setSeededQuestion(initialQuestion);
+    if (initialQuestion) setQuestion(initialQuestion);
+  }
+
   // Keep the newest answer in view only when the reader is already at the
   // bottom; otherwise ask() raises the "New response" button.
   useEffect(() => {
     const el = logRef.current;
     if (el && followRef.current) el.scrollTop = el.scrollHeight;
   }, [turns]);
-
-  useEffect(() => {
-    if (initialQuestion) setQuestion(initialQuestion);
-  }, [initialQuestion]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -162,7 +163,8 @@ export function AskPanel({
     <>
       <div
         ref={logRef}
-        className="min-h-40 flex-1 overflow-y-auto px-md py-sm" style={{ minHeight: "16rem" }}
+        className="min-h-40 flex-1 overflow-y-auto px-md py-sm"
+        style={{ minHeight: "16rem" }}
         onScroll={() => {
           const el = logRef.current;
           if (!el) return;
@@ -177,8 +179,8 @@ export function AskPanel({
       >
         {turns.length === 0 ? (
           <Text size="sm">
-            Ask about a metric, a saved run, or the live sample. Numbers
-            come from recorded results on this machine.
+            Ask about a metric, a saved run, or the live sample. Numbers come
+            from recorded results on this machine.
           </Text>
         ) : (
           turns.map((turn, index) => (

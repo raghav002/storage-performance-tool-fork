@@ -133,8 +133,8 @@ export function HelpAssistant({
     >
       <Bubble from="assistant">
         <Text size="sm">
-          Ask a question about the dashboard in your own words, and I'll
-          suggest matching questions with prewritten answers.
+          Ask a question about the dashboard in your own words, and I'll suggest
+          matching questions with prewritten answers.
         </Text>
       </Bubble>
       {messages.map((message) => {
@@ -173,8 +173,8 @@ export function HelpAssistant({
             return (
               <Bubble key={message.id} from="assistant">
                 <Text size="sm">
-                  I couldn't find a matching question. Try rewording it,
-                  or browse all questions.
+                  I couldn't find a matching question. Try rewording it, or
+                  browse all questions.
                 </Text>
                 <Button
                   variant="subtle"

@@ -151,6 +151,17 @@ func TestCatalogRunDetailSeriesAndCache(t *testing.T) {
 	if phases[0].(map[string]any)["p99_latency_us"] != 9000.0 {
 		t.Errorf("p99 from totals: %#v", phases[0])
 	}
+	runBody := body["run"].(map[string]any)
+	roles, _ := runBody["expected_roles"].([]any)
+	if runBody["plan_known"] != true || len(roles) != 2 || roles[0] != "write" || roles[1] != "verify" {
+		t.Errorf("expectedStepIds should be the phase plan, got %#v roles %#v", runBody["plan_known"], roles)
+	}
+	if series[0].(map[string]any)["p99_latency_us"] != nil {
+		t.Errorf("interval file has no LatencyQ_0.99; series must not copy the phase total: %#v", series[0])
+	}
+	if series[0].(map[string]any)["iops"] == nil {
+		t.Errorf("interval IOPS should still be plotted: %#v", series[0])
+	}
 	catalogGET(t, a, a.handleCatalogRun, "/api/catalog/run?id=../etc", 404)
 	catalogGET(t, a, a.handleCatalogRun, "/api/catalog/run?id=/"+fixtureBaseline, 404)
 	catalogGET(t, a, a.handleCatalogRun, "/api/catalog/run?id=not-a-run", 404)
@@ -226,6 +237,40 @@ func TestEndpointHostAndStepName(t *testing.T) {
 	}
 	if got := stepName("label-001-20261023.202619.791-create"); got != "create" {
 		t.Errorf("stepName: %q", got)
+	}
+}
+
+func TestIntervalP99PlotsOnlyRecordedSamples(t *testing.T) {
+	a := newCatalogApp(t)
+	matches, err := filepath.Glob(filepath.Join(a.catalogRoot, filepath.FromSlash(fixtureBaseline), "*.metrics.csv"))
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("interval csv: %v %v", matches, err)
+	}
+	raw, err := os.ReadFile(matches[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
+	if strings.Contains(lines[0], "LatencyQ_0.99") {
+		t.Fatal("fixture interval unexpectedly records p99")
+	}
+	lines[0] += ",LatencyQ_0.99[us]"
+	for i := 1; i < len(lines); i++ {
+		if lines[i] != "" {
+			lines[i] += ",45070"
+		}
+	}
+	if err := os.WriteFile(matches[0], []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	body := catalogGET(t, a, a.handleCatalogRun, "/api/catalog/run?id="+fixtureBaseline, 200)
+	point := body["series"].(map[string]any)["CREATE"].([]any)[0].(map[string]any)
+	if point["p99_latency_us"] != 45070.0 {
+		t.Fatalf("recorded interval p99 should be plotted, got %#v", point["p99_latency_us"])
+	}
+	phases := body["run"].(map[string]any)["phases"].([]any)
+	if phases[0].(map[string]any)["p99_latency_us"] != 9000.0 {
+		t.Fatalf("phase total p99 must stay the totals-file value, got %#v", phases[0])
 	}
 }
 

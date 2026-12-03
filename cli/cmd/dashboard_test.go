@@ -142,3 +142,38 @@ func TestDashboardHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardAskIsOptIn(t *testing.T) {
+	original := runDashboard
+	t.Cleanup(func() { runDashboard = original })
+	for _, test := range []struct {
+		name string
+		args []string
+		env  string
+		want bool
+	}{
+		{"default off", []string{"dashboard", "--no-browser"}, "", false},
+		{"flag on", []string{"dashboard", "--no-browser", "--ask"}, "", true},
+		{"env on", []string{"dashboard", "--no-browser"}, "1", true},
+		{"explicit false wins over env", []string{"dashboard", "--no-browser", "--ask=false"}, "yes", false},
+		{"unknown env value is off", []string{"dashboard", "--no-browser"}, "maybe", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("DASHBOARD_ASK", test.env)
+			stop := errors.New("stop")
+			var got server.Options
+			runDashboard = func(_ context.Context, opts server.Options) error {
+				got = opts
+				return stop
+			}
+			command := newDashboardTestRoot()
+			command.SetArgs(test.args)
+			if err := command.Execute(); !errors.Is(err, stop) {
+				t.Fatalf("error = %v", err)
+			}
+			if got.Ask != test.want {
+				t.Fatalf("Ask = %v, want %v", got.Ask, test.want)
+			}
+		})
+	}
+}

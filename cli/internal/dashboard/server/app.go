@@ -4,6 +4,7 @@
 package server
 
 import (
+	"context"
 	"embed"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"regexp"
 	"runtime"
 	"sync"
+	"time"
 )
 
 // The browser UI ships inside the Go server binary.
@@ -109,6 +111,18 @@ type app struct {
 	liveSamples   []map[string]any
 	liveSignature string
 	liveDirty     bool
+	// askHTTP is the client used for Ask model calls. Nil uses a private client
+	// that does not follow redirects. Tests point it at a local server.
+	askHTTP *http.Client
+	// askWait, when set, replaces the pause between provider retries. Tests use
+	// it so a mocked 429 does not sleep. Production leaves it nil.
+	askWait func(context.Context, time.Duration) error
+	// askAttempt caps each provider during dual failover. Zero uses the default.
+	// Single-provider mode keeps the request deadline unchanged.
+	askAttempt time.Duration
+	// askOff hides Ask and refuses questions. newApp sets it from Options.Ask,
+	// so a dashboard started without --ask or DASHBOARD_ASK never answers.
+	askOff bool
 }
 
 func executable(path string) bool {

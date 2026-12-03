@@ -26,6 +26,9 @@ type Options struct {
 	// ResultsRoot is the read-only tree the results catalog scans. Defaults to
 	// DASHBOARD_RESULTS_ROOT, then ~/results.
 	ResultsRoot string
+	// Ask turns on the experimental Ask chat. It is off unless the operator
+	// passes --ask or sets DASHBOARD_ASK. The browser cannot turn it on.
+	Ask bool
 }
 
 // Run serves the dashboard on 127.0.0.1 until ctx is cancelled, then stops
@@ -144,6 +147,7 @@ func newApp(opts Options) (*app, error) {
 		return nil, err
 	}
 	a.loadStorage()
+	a.askOff = !opts.Ask
 	return a, nil
 }
 
@@ -168,6 +172,8 @@ func (a *app) httpServer() *http.Server {
 	mux.HandleFunc("POST /api/runs", a.handleRun)
 	mux.HandleFunc("POST /api/runs/{runID}/stop", a.handleStop)
 	mux.HandleFunc("POST /api/storage/verify", a.handleVerify)
+	mux.HandleFunc("GET /api/ask", a.handleAskStatus)
+	mux.HandleFunc("POST /api/ask", a.handleAsk)
 	return &http.Server{Handler: securityHeaders(a.apiGuard(mux)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024}
 }
 

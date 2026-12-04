@@ -16,24 +16,25 @@ export const workloadName = (w: Workload) =>
 export const driverForWorkload = (w: Workload): Driver =>
   w === "mock" ? "mock" : "s3";
 // The workload a run request (or a saved run's options) starts, read the same
-// way the server reads it: the mock driver wins, then "workload", then the
-// write-verify default.
+// way the server reads it: "workload" first, then the mock driver for requests
+// from before the field existed, then the write-verify default.
 export const workloadOfRequest = (
   o: Pick<Options, "driver" | "workload"> | undefined,
 ): Workload =>
-  o?.driver === "mock"
-    ? "mock"
-    : o?.workload === "write"
-      ? "write"
+  isWorkload(o?.workload)
+    ? o.workload
+    : o?.driver === "mock"
+      ? "mock"
       : "write-verify";
 
-// The run request fields that pick a workload: write-verify is the default, so
-// it sends neither; mock is chosen by its driver.
+// The run request fields that pick a workload. "workload" names it, and the
+// driver must agree: mock runs on the mock driver. Write-verify is the
+// server's default, so it sends neither.
 export const workloadRequest = (
   w: Workload,
 ): Pick<Options, "driver" | "workload"> =>
   w === "mock"
-    ? { driver: "mock" }
+    ? { driver: "mock", workload: "mock" }
     : w === "write"
       ? { workload: "write" }
       : {};

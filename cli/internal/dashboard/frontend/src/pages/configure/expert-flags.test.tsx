@@ -282,6 +282,7 @@ describe("expert flag groups", () => {
         threads: 1,
         max_runtime_seconds: 60,
         driver: "mock",
+        workload: "mock",
         flags: { cleanup: true },
       },
     ]);

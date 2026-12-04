@@ -154,10 +154,11 @@ Step 2 of **Configure run** offers three workloads, in Guided and Expert mode:
 - **S3 write** runs `spt run write`: it writes objects to the configured bucket without reading them back, then cleans them up (Expert mode can turn cleanup off). It has the same storage requirements, safe defaults and run-owned `dashboard/<runID>/` prefix as write + verify.
 - **Mock driver** runs `spt run mock` (SPT's `dummy-mock` storage driver). No S3 endpoint, bucket, or credentials are used or passed to SPT, so only the client machines must pass verification. Use it to check the client machines, the dashboard, and the charts on a VM without touching storage. Mock results describe the mock driver, not storage performance; the UI labels them **Mock driver** everywhere.
 
-`/api/state` reports `target.mock_ready` and `target.mock_reasons` next to the S3 `ready`/`reasons`. In `POST /api/runs`:
-- `"driver": "mock"` starts a mock run.
-- `"workload": "write"` starts an S3 write run.
-- Omitting both keeps the S3 write + verify workload, so existing clients are unaffected.
+`/api/state` reports `target.mock_ready` and `target.mock_reasons` next to the S3 `ready`/`reasons`. In `POST /api/runs`, `"workload"` names the workload and `"driver"` must agree with it:
+- `"workload": "write-verify"` or `"write"` runs on S3 (omit `driver`, or send `"s3"`).
+- `"workload": "mock"` needs `"driver": "mock"`.
+- A mismatch, such as `"workload": "mock"` without the mock driver, is rejected.
+- Omitting `workload` keeps the old behaviour, so existing clients are unaffected: `"driver": "mock"` alone starts a mock run, and nothing at all starts S3 write + verify.
 
 With more than one client machine, the live dashboard also shows a **per-machine** table read from each machine's own `/metrics/json`. These rows are shown next to the fleet totals and are never summed with them.
 
@@ -199,7 +200,7 @@ All endpoints answer only on loopback with a loopback `Host` header; any other h
 |---|---|
 | `GET /api/state` | Dashboard state, limits, target readiness (S3 and mock), job, live metrics |
 | `POST /api/storage/verify` | Save and verify client machines and the optional endpoint |
-| `POST /api/runs` | Start a run; body is the four core options plus optional `"driver": "mock"`, `"workload": "write"`, and, in expert mode, `"flags"` (expert `spt run` flags by name) |
+| `POST /api/runs` | Start a run; body is the four core options plus optional `"workload"` (`write-verify`, `write` or `mock`), `"driver"` (`"mock"` with the mock workload), and, in expert mode, `"flags"` (expert `spt run` flags by name) |
 | `POST /api/runs/{id}/stop` | Gracefully stop the active dashboard run `{id}` (`409` if it is not the run in progress) |
 | `GET /api/runs`, `GET /api/runs/{id}`, `GET /api/runs/{id}/csv` | Dashboard run history and CSV export |
 | `GET /api/runs/{id}/log?level=all\|warn\|error&tail=N&source=console\|results` | Logs for a dashboard run |

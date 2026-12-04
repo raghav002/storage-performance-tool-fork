@@ -7,8 +7,9 @@ export type Options = {
   max_runtime_seconds: number;
   // "s3" (default): write + verify on the configured bucket. "mock": SPT's mock driver, no S3.
   driver?: Driver;
-  // The S3 workload: "write-verify" (the default when omitted) or "write".
-  workload?: "write-verify" | "write";
+  // The workload: "write-verify" (the default when omitted), "write" or
+  // "mock". "mock" goes with driver "mock"; the server rejects a mismatch.
+  workload?: "write-verify" | "write" | "mock";
   // Expert spt run flags by name, without "--": booleans as true/false,
   // everything else as text. Only sent for workloads whose flags are applied.
   flags?: Record<string, string | boolean>;

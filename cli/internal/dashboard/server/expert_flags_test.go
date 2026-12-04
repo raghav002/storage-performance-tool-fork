@@ -253,11 +253,48 @@ func TestWriteWorkloadRequests(t *testing.T) {
 		t.Errorf("runWorkload = %q, want write", got)
 	}
 	for name, o := range map[string]options{
-		"unknown workload":     {ObjectCount: 100, ObjectSize: "1MiB", Threads: 1, MaxRuntimeSeconds: 60, Workload: "delete"},
+		"unknown workload":     {ObjectCount: 100, ObjectSize: "1MiB", Threads: 1, MaxRuntimeSeconds: 60, Workload: "read"},
 		"mock with a workload": {ObjectCount: 100, ObjectSize: "1MiB", Threads: 1, MaxRuntimeSeconds: 60, Driver: driverMock, Workload: workloadWrite},
 	} {
 		if err := a.validateOptions(o); err == nil {
 			t.Errorf("%s: accepted %+v", name, o)
+		}
+	}
+}
+
+// "workload" names every workload and the driver must agree with it, the rule
+// shared with the Guided Delete workload (PR #45). Requests from older clients
+// that set only driver "mock" still start a mock run.
+func TestWorkloadAndDriverMustAgree(t *testing.T) {
+	a := &app{}
+	run := func(workload, driver string) options {
+		return options{ObjectCount: 100, ObjectSize: "1MiB", Threads: 1, MaxRuntimeSeconds: 60, Workload: workload, Driver: driver}
+	}
+	for _, tt := range []struct {
+		workload, driver, want string // want "" means rejected
+	}{
+		{"", "", driverWriteVerify},
+		{"", driverS3, driverWriteVerify},
+		{"", driverMock, driverMock}, // older clients
+		{driverWriteVerify, "", driverWriteVerify},
+		{driverWriteVerify, driverS3, driverWriteVerify},
+		{workloadWrite, "", workloadWrite},
+		{workloadWrite, driverS3, workloadWrite},
+		{driverMock, driverMock, driverMock},
+		{driverMock, "", ""},
+		{driverMock, driverS3, ""},
+		{driverWriteVerify, driverMock, ""},
+		{workloadWrite, driverMock, ""},
+	} {
+		o := run(tt.workload, tt.driver)
+		err := a.validateOptions(o)
+		switch {
+		case tt.want == "" && (err == nil || !strings.Contains(err.Error(), "do not match")):
+			t.Errorf("workload %q with driver %q: got %v, want a mismatch error", tt.workload, tt.driver, err)
+		case tt.want != "" && err != nil:
+			t.Errorf("workload %q with driver %q rejected: %v", tt.workload, tt.driver, err)
+		case tt.want != "" && runWorkload(o) != tt.want:
+			t.Errorf("workload %q with driver %q runs %q, want %q", tt.workload, tt.driver, runWorkload(o), tt.want)
 		}
 	}
 }
@@ -335,7 +372,7 @@ func TestJobWorkloadNamesTheWriteWorkload(t *testing.T) {
 	for want, opts := range map[string]any{
 		workloadWrite:     map[string]any{"workload": "write"},
 		driverWriteVerify: map[string]any{},
-		driverMock:        map[string]any{"driver": "mock"},
+		driverMock:        map[string]any{"driver": "mock", "workload": "mock"},
 	} {
 		if got := jobWorkload(map[string]any{keyOptions: opts}); got != want {
 			t.Errorf("jobWorkload(%v) = %q, want %q", opts, got, want)
@@ -343,5 +380,9 @@ func TestJobWorkloadNamesTheWriteWorkload(t *testing.T) {
 	}
 	if got := jobWorkload(map[string]any{keyOptions: options{Workload: workloadWrite}}); got != workloadWrite {
 		t.Errorf("jobWorkload(options) = %q, want write", got)
+	}
+	// A run saved before the workload field existed is still read from its driver.
+	if got := jobWorkload(map[string]any{keyOptions: map[string]any{"driver": "mock"}}); got != driverMock {
+		t.Errorf("jobWorkload(old mock run) = %q, want mock", got)
 	}
 }

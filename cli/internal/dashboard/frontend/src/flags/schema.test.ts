@@ -207,7 +207,12 @@ describe("expert flag schema", () => {
     // Write-verify is the server's default, so it sends neither field.
     expect(workloadRequest("write-verify")).toEqual({});
     expect(workloadRequest("write")).toEqual({ workload: "write" });
-    expect(workloadRequest("mock")).toEqual({ driver: "mock" });
+    expect(workloadRequest("mock")).toEqual({
+      driver: "mock",
+      workload: "mock",
+    });
+    // Saved runs from before the workload field are read from their driver.
+    expect(workloadOfRequest({ driver: "mock" })).toBe("mock");
     // Reading a request (or a saved run's options) back gives the same workload.
     for (const w of workloads)
       expect(workloadOfRequest(workloadRequest(w))).toBe(w);

@@ -238,11 +238,15 @@ func (a *app) validateOptions(o options) error {
 	if o.Driver != "" && o.Driver != driverS3 && o.Driver != driverMock {
 		return userError("Choose the S3 or mock storage driver.")
 	}
-	switch {
-	case o.Workload != "" && o.Workload != driverWriteVerify && o.Workload != workloadWrite:
-		return userError("Choose the write + verify or write workload.")
-	case o.Workload != "" && o.Driver == driverMock:
-		return userError("A mock run takes no workload; it always runs SPT's mock workload.")
+	// "workload" names the workload; the driver must agree with it. Requests
+	// that only set driver "mock" (older clients) still start a mock run.
+	switch o.Workload {
+	case "", driverWriteVerify, workloadWrite, driverMock:
+	default:
+		return userError("Choose a supported dashboard workload.")
+	}
+	if (o.Workload == driverMock) != (o.Driver == driverMock) && o.Workload != "" {
+		return userError("The workload and storage driver do not match.")
 	}
 	switch o.Mode {
 	case "", modeGuided:
@@ -262,12 +266,14 @@ func (a *app) validateOptions(o options) error {
 }
 
 // runWorkload is the spt run workload a request starts.
+// The workload field names it; without one, the mock driver means mock and
+// anything else means write-verify, as before the field existed.
 func runWorkload(o options) string {
 	switch {
+	case o.Workload != "":
+		return o.Workload
 	case o.Driver == driverMock:
 		return driverMock
-	case o.Workload == workloadWrite:
-		return workloadWrite
 	}
 	return driverWriteVerify
 }

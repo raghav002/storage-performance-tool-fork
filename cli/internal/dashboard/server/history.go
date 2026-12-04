@@ -254,20 +254,16 @@ func (a *app) savedRun(runID string, latest map[string]any, includeMetrics bool)
 	if startedAt == "" {
 		startedAt = str(params["generatedAt"])
 	}
-	scenario, _ := params["scenarioParams"].(map[string]any)
-	options := map[string]any{
-		"object_count":       scenario["ObjectCount"],
-		"object_size":        scenario["ObjectSize"],
-		keyThreads:           scenario["Threads"],
-		keyMaxRuntimeSeconds: params["autoTerminateSeconds"],
-		"driver":             savedRunDriver(params),
-	}
+	options := savedRunOptions(params, nil)
 	status := savedRunStatus(dir, paramsDir, params, metricsSummaries(metrics))
 	job := map[string]any{keyRunID: runID, keyStatus: status, keyStartedAt: startedAt, keyOptions: options}
 	if record := a.readRunRecord(runID); record != nil {
 		// The dashboard recorded how this run ended; that outranks the file heuristic.
 		status = str(record[keyStatus])
 		job = record
+		// The record also holds the options the run was started with (mode,
+		// workload, expert flags), which SPT's params file cannot tell.
+		options = savedRunOptions(params, record[keyOptions])
 		job[keyOptions] = options
 	}
 	if latest != nil && str(latest[keyRunID]) == runID {
@@ -359,6 +355,30 @@ func traceLogOutcome(dir string) string {
 }
 
 // savedRunDriver is the storage driver a saved run used, from its run parameters.
+// savedRunOptions is a saved run's settings for history and "Duplicate settings":
+// the four core settings and the driver from SPT's params file, the workload SPT
+// ran, then whatever the dashboard's own run record saved (mode, workload,
+// flags), which wins. Runs from builds without run records keep default flags.
+func savedRunOptions(params map[string]any, saved any) map[string]any {
+	scenario, _ := params["scenarioParams"].(map[string]any)
+	options := map[string]any{
+		"object_count":       scenario["ObjectCount"],
+		"object_size":        scenario["ObjectSize"],
+		keyThreads:           scenario["Threads"],
+		keyMaxRuntimeSeconds: params["autoTerminateSeconds"],
+		"driver":             savedRunDriver(params),
+	}
+	if str(params["workloadType"]) == workloadWrite {
+		options["workload"] = workloadWrite
+	}
+	if record, ok := saved.(map[string]any); ok {
+		for k, v := range record {
+			options[k] = v
+		}
+	}
+	return options
+}
+
 func savedRunDriver(params map[string]any) string {
 	if str(params["workloadType"]) == driverMock {
 		return driverMock

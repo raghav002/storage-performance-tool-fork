@@ -127,3 +127,12 @@ func TestCompareMissingPhaseAndData(t *testing.T) {
 		t.Errorf("flags: %#v", flags)
 	}
 }
+
+func TestCompareFlagsDifferentDurationAndTargetHost(t *testing.T) {
+	base := catalogRun{ID: "base", Duration: "60s", EndpointHost: "a.example"}
+	run := catalogRun{ID: "run", Duration: "90s", EndpointHost: "b.example"}
+	diffs := settingsDifferences(base, run)
+	if len(diffs) != 2 || !strings.Contains(diffs[0], "duration differs") || !strings.Contains(diffs[1], "target host differs") {
+		t.Fatalf("expected both comparison differences, got %v", diffs)
+	}
+}

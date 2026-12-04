@@ -172,42 +172,41 @@ export function runWorkloadType(
   return job?.options?.driver === "mock" ? "mock" : undefined;
 }
 
-/** True when optional shape fields agree (only compared when both sides define them). */
+/** A conservative match for the automatic baseline, not for manual comparison. */
 export function sameRunShape(a: CatalogRun, b: CatalogRun): boolean {
-  if (a.workload !== b.workload) return false;
-  if (a.object_size !== b.object_size) return false;
-  if (a.threads !== b.threads) return false;
-  if (
-    a.object_count !== undefined &&
-    b.object_count !== undefined &&
-    a.object_count !== b.object_count
-  )
+  if (!a.workload || a.workload !== b.workload) return false;
+  if (!(a.threads && a.threads > 0) || a.threads !== b.threads) return false;
+  if (!(a.host_count && a.host_count > 0) || a.host_count !== b.host_count)
     return false;
-  if (
-    a.host_count !== undefined &&
-    b.host_count !== undefined &&
-    a.host_count !== b.host_count
-  )
+
+  // Runs may be bounded by duration, object count, or both. Never infer an
+  // unrecorded comparison when neither bound is known.
+  const aDuration = a.duration?.trim() ?? "";
+  const bDuration = b.duration?.trim() ?? "";
+  const aCount = a.object_count ?? 0;
+  const bCount = b.object_count ?? 0;
+  if (aDuration !== bDuration || aCount !== bCount) return false;
+  if (!(aDuration || aCount > 0)) return false;
+  if (a.object_size !== b.object_size || a.s3_driver !== b.s3_driver)
     return false;
-  if (
-    a.s3_driver !== undefined &&
-    b.s3_driver !== undefined &&
-    a.s3_driver !== b.s3_driver
-  )
-    return false;
-  return true;
+
+  // Mock runs do not need an S3 target. Only the recorded hostname (not
+  // the full endpoint URL or bucket) is available for S3 runs.
+  if (a.workload === "mock") return true;
+  const aHost = a.endpoint_host?.trim().toLowerCase();
+  const bHost = b.endpoint_host?.trim().toLowerCase();
+  return Boolean(a.object_size && a.s3_driver && aHost && aHost === bHost);
 }
 
-/**
- * Prefer the next older complete run with the same shape; else the next older
- * complete run. `runs` should be the unfiltered catalog (newest first) so a
- * status/source filter cannot hide the real previous match.
- */
+/** Find the nearest older complete run with a known matching shape. */
 export function previousRun(runs: CatalogRun[], id: string): CatalogRun | null {
   const idx = runs.findIndex((r) => r.id === id);
   if (idx < 0) return null;
   const cur = runs[idx];
-  const older = runs.slice(idx + 1).filter((r) => r.status === "complete");
-  const shaped = older.find((r) => sameRunShape(r, cur));
-  return shaped ?? older[0] ?? null;
+  if (cur.status !== "complete") return null;
+  return (
+    runs
+      .slice(idx + 1)
+      .find((r) => r.status === "complete" && sameRunShape(r, cur)) ?? null
+  );
 }

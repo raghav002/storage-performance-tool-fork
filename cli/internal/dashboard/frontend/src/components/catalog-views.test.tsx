@@ -98,6 +98,10 @@ const run = (id: string, over: Partial<CatalogRun> = {}): CatalogRun => ({
   object_size: "1MiB",
   object_count: 25,
   threads: 1,
+  host_count: 1,
+  s3_driver: "s3",
+  endpoint_host: "s3.example.test",
+  duration: "60s",
   phases: [
     {
       key: "WRITE",
@@ -599,6 +603,32 @@ describe("NodeTable", () => {
       screen.getByRole("button", { name: "Compare with previous" }),
     );
     expect(onCompare).toHaveBeenCalledWith(["newer", "older"], "older");
+  });
+
+  it("explains a missing automatic baseline and still permits manual comparison", async () => {
+    const onCompare = vi.fn();
+    stubRequests(() => ({
+      root: "/tmp/results",
+      runs: [
+        run("newer", { duration: "120s" }),
+        run("older", { duration: "60s" }),
+      ],
+      total: 2,
+      truncated: false,
+      read_only: true,
+    }));
+    render(<CatalogPage onCompare={onCompare} />);
+    expect((await screen.findAllByText("No comparable baseline")).length).toBe(
+      2,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Compare with previous" }),
+    ).toBeNull();
+    const compare = screen.getAllByRole("checkbox");
+    expect(compare.length).toBe(2);
+    compare.forEach((box) => fireEvent.click(box));
+    fireEvent.click(screen.getByRole("button", { name: "Compare 2 selected" }));
+    expect(onCompare).toHaveBeenCalledWith(["newer", "older"], "newer");
   });
 });
 

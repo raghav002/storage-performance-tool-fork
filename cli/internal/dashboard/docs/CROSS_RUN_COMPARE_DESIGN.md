@@ -22,7 +22,7 @@ Mike's stretch and a first overlay:
    against the baseline. Deltas use a plain threshold check (default 10%), not a
    statistical test. Flags: improved / regressed / unchanged / not comparable /
    insufficient data. Settings that make a comparison unfair (workload, object
-   size, object count, threads, host count, S3 driver) are listed up front.
+   size, object count, duration, threads, host count, S3 driver, and target hostname) are listed up front.
 3. **Overlay charts.** For each shared phase, IOPS / bandwidth / P50 / P99 are
    drawn as time series on a shared "seconds since phase start" axis so runs that
    started at different wall-clock times still line up. One colour per run; a
@@ -56,7 +56,7 @@ Results catalog
 
 | Item | Why | Notes |
 |---|---|---|
-| **Compare with previous** | One-click prior match | From a catalog row, pick this run and the next older complete run with the same workload + object size + threads (and object count / host count / S3 driver when both sides record them), else the next older complete run. Matching uses the unfiltered catalog so UI filters cannot hide the prior run. Baseline = older run. This is a shape/time match, not an SPT product-version N vs N−1. |
+| **Compare with previous** | One-click prior match | From a complete catalog row, select the nearest older complete run whose recorded workload, load settings, and applicable target hostname match. If there is no verified match, show **No comparable baseline**; manual comparison remains available. Matching uses the unfiltered catalog so UI filters cannot hide the prior run. Baseline = older matching run. This is not an SPT product-version N vs N−1. |
 | **Legend + colour lock** | Readability | Keep the palette order tied to selection order so the baseline colour is stable when the radio changes. |
 | **Empty / sparse overlays** | Honesty | Keep the existing "No interval samples for these runs" empty state; do not invent points. |
 | **Export** | Share | Optional later: download the delta table as CSV. Not required for SCRUM-45. |

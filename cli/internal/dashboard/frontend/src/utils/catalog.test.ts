@@ -177,6 +177,8 @@ const cat = (id: string, over: Partial<CatalogRun> = {}): CatalogRun => ({
   threads: 1,
   host_count: 1,
   s3_driver: "s3",
+  endpoint_host: "s3.example.test",
+  duration: "60s",
   phases: [],
   issues: [],
   modified_at: "2026-10-16T22:03:00Z",
@@ -188,47 +190,66 @@ describe("previousRun", () => {
     const runs = [
       cat("new"),
       cat("partial", { status: "partial" }),
+      cat("different-duration", { duration: "120s" }),
       cat("same-shape"),
-      cat("other-shape", { threads: 4 }),
+      cat("oldest-match"),
     ];
     expect(previousRun(runs, "new")?.id).toBe("same-shape");
   });
-  it("falls back to the next older complete run when shapes differ", () => {
-    const runs = [cat("new", { threads: 8 }), cat("only", { threads: 1 })];
-    expect(previousRun(runs, "new")?.id).toBe("only");
+  it("does not fall back to an unrelated older run", () => {
+    expect(
+      previousRun([cat("new", { threads: 8 }), cat("only")], "new"),
+    ).toBeNull();
   });
-  it("still finds a match that a status filter would have removed from the view", () => {
-    const all = [
-      cat("visible-partial", { status: "partial" }),
-      cat("hidden-complete"),
-    ];
-    // Filtered UI might only show partial runs; previousRun still sees all.
-    expect(previousRun(all, "visible-partial")?.id).toBe("hidden-complete");
+
+  it("does not suggest a baseline for a partial current run", () => {
+    expect(
+      previousRun(
+        [cat("partial", { status: "partial" }), cat("older")],
+        "partial",
+      ),
+    ).toBeNull();
   });
-  it("treats optional fields as shape only when both sides define them", () => {
+
+  it.each([
+    { duration: "120s" },
+    { endpoint_host: "other.example.test" },
+    { endpoint_host: undefined },
+    { host_count: undefined },
+    { object_count: undefined },
+    { s3_driver: undefined },
+    { duration: undefined },
+  ])("rejects mismatched or missing comparison metadata: %j", (change) => {
+    expect(sameRunShape(cat("a"), cat("b", change))).toBe(false);
+  });
+
+  it("allows duration-only runs and mock runs without an S3 target", () => {
     expect(
       sameRunShape(
-        cat("a", { object_count: 25 }),
-        cat("b", { object_count: 25 }),
+        cat("a", { object_count: undefined }),
+        cat("b", { object_count: undefined }),
       ),
     ).toBe(true);
-    expect(
-      sameRunShape(
-        cat("a", { object_count: 25 }),
-        cat("b", { object_count: 100 }),
-      ),
-    ).toBe(false);
-    expect(
-      sameRunShape(
-        cat("a", { host_count: undefined }),
-        cat("b", { host_count: 2 }),
-      ),
-    ).toBe(true);
-    expect(
-      sameRunShape(
-        cat("a", { s3_driver: "s3" }),
-        cat("b", { s3_driver: "atmos" }),
-      ),
-    ).toBe(false);
+    const mock = {
+      workload: "mock",
+      endpoint_host: undefined,
+      s3_driver: undefined,
+      object_size: undefined,
+    };
+    expect(sameRunShape(cat("a", mock), cat("b", mock))).toBe(true);
+  });
+
+  it("requires a known duration or object count", () => {
+    const unbounded = { duration: undefined, object_count: undefined };
+    expect(sameRunShape(cat("a", unbounded), cat("b", unbounded))).toBe(false);
+    const countOnly = { duration: undefined };
+    expect(sameRunShape(cat("a", countOnly), cat("b", countOnly))).toBe(true);
+  });
+
+  it("does not trust two S3 runs whose target host is unrecorded", () => {
+    const unknownTarget = { endpoint_host: undefined };
+    expect(sameRunShape(cat("a", unknownTarget), cat("b", unknownTarget))).toBe(
+      false,
+    );
   });
 });

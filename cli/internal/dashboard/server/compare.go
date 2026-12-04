@@ -74,6 +74,8 @@ func settingsDifferences(base, run catalogRun) []string {
 	add(keyThreads, intText(base.Threads), intText(run.Threads))
 	add("host count", intText(base.HostCount), intText(run.HostCount))
 	add("S3 driver", base.S3Driver, run.S3Driver)
+	add("duration", strings.TrimSpace(base.Duration), strings.TrimSpace(run.Duration))
+	add("target host", strings.ToLower(base.EndpointHost), strings.ToLower(run.EndpointHost))
 	return diffs
 }
 

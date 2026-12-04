@@ -124,13 +124,15 @@ Search runs by name, label, object size, or endpoint host. Filter by source and 
 
 ## Compare runs and regression flags
 
+For a complete run, **Compare with previous** only picks an older complete run with matching recorded settings. If the catalog shows **No comparable baseline**, you can still select runs manually. An S3 target is matched by recorded hostname, not by bucket or full URL.
+
 Select 2–6 runs in the catalog, choose a baseline, and choose **Compare**. The compare view shows:
 
 - overlaid per-phase time series (IOPS, bandwidth, P50 and P99 latency) on a shared "seconds since the phase started" axis;
 - a delta table per phase and metric against the baseline;
 - a flag per delta: **Regressed**, **Improved**, **Within threshold**, **Insufficient data**, **No data**, or **Not comparable**.
 
-The flag rule is a **threshold check, not statistical significance**. A metric is flagged when it is worse than the baseline by more than the threshold (default 10%). Latency changes under the latency floor (default 500 µs) and phases with fewer operations than the minimum (default 10) are not flagged. Any corrupt object is always flagged, and more failed operations than the baseline is flagged as a regression. Runs whose settings differ from the baseline (workload, object size, object count, threads, client machine count, or S3 driver) are marked **Not comparable**, and the difference is listed. One run per side cannot show variance, so repeat runs before drawing conclusions.
+The flag rule is a **threshold check, not statistical significance**. A metric is flagged when it is worse than the baseline by more than the threshold (default 10%). Latency changes under the latency floor (default 500 µs) and phases with fewer operations than the minimum (default 10) are not flagged. Any corrupt object is always flagged, and more failed operations than the baseline is flagged as a regression. Runs whose settings differ from the baseline (workload, object size, object count, duration, threads, client machine count, S3 driver, or target hostname) are marked **Not comparable**, and the difference is listed. One run per side cannot show variance, so repeat runs before drawing conclusions.
 
 The three numbers can be changed in the compare view for one comparison, or as deployment defaults in the settings file:
 

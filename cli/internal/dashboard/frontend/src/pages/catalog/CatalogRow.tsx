@@ -137,16 +137,21 @@ export function CatalogRow({
             >
               {open ? "Hide" : "Details"}
             </Button>
-            {run.status === "complete" && previous && (
-              <Button
-                className="whitespace-nowrap"
-                type="button"
-                title={`Compare with ${previous.name || previous.id}`}
-                onClick={() => onComparePrevious(previous.id)}
-              >
-                Compare with previous
-              </Button>
-            )}
+            {run.status === "complete" &&
+              (previous ? (
+                <Button
+                  className="whitespace-nowrap"
+                  type="button"
+                  title={`Compare with ${previous.name || previous.id}`}
+                  onClick={() => onComparePrevious(previous.id)}
+                >
+                  Compare with previous
+                </Button>
+              ) : (
+                <Text size="xs" c="dimmed">
+                  No comparable baseline
+                </Text>
+              ))}
           </div>
         </Table.Td>
       </Table.Tr>

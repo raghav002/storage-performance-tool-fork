@@ -134,7 +134,9 @@ It never holds credentials. Loading a profile switches the workload. Values that
 - The **CLI command** start option opens the same prompt.
 - Applying the command switches to its workload and sets every flag it names. Settings it leaves out return to their defaults.
 - The command is only read, never executed.
-- If any flag can't be set from the GUI, the whole command is rejected and the prompt lists the reasons. That includes credentials, endpoints, paths, the image, engine overrides, RDMA, `--duration`, and other workloads' flags. A rejected flag's value is never displayed.
+- Flags the dashboard sets itself, or that only affect the terminal, are **ignored** and listed under "Ignored" in the prompt. These are credentials, `--endpoints`, `--bucket`, `--test-hosts`, `--prefix`, the results and logging flags, `--headless`, `--minimal`, `--verbose` and the deprecated `--create-prefix`. A command copied from the CLI therefore still applies.
+- Any other flag the GUI can't set rejects the whole command, and the prompt lists the reasons. That includes the image, engine overrides, ports, RDMA, NIC and bucket sets, items files, `--duration` and other workloads' flags.
+- An ignored or rejected flag's value is never displayed.
 
 ## Storage configuration
 

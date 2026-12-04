@@ -253,16 +253,12 @@ export const shortAliases: Record<string, string> = {
   O: "output-dir",
 };
 
-const credentials =
-  "Credentials come only from the VM's .env, never from the browser.";
-const storage = "Set this in Storage configuration; verification checks it.";
 const paths = "File locations on the VM are chosen by the dashboard server.";
 const engine =
   "This changes what code runs, so the dashboard does not allow it.";
 const infra = "Ports and infrastructure are managed by the dashboard server.";
 const results = "The dashboard server collects results itself.";
 const rdma = "RDMA needs host setup that the dashboard does not manage.";
-const terminal = "Terminal display options do not apply to the dashboard.";
 const debug = "Dry-run and debug switches are not available in the dashboard.";
 const destructive =
   "DELETE workload options are not available in the dashboard.";
@@ -271,25 +267,45 @@ const buckets =
 const nics =
   "NIC sets need multi-port client machines, which the dashboard does not manage yet.";
 
-// Valid spt run flags that the GUI never sets, with the reason shown when a
-// pasted command contains one.
-export const blockedFlags: Record<string, string> = {
-  "access-key": credentials,
-  "secret-key": credentials,
+const storage = "Storage configuration sets this.";
+const collected = "The dashboard collects results and logs itself.";
+const terminal = "The dashboard always runs SPT without a terminal display.";
+
+// Valid spt run flags that the dashboard sets itself, or that only affect the
+// terminal. A pasted command may include them: they are dropped, and the
+// prompt names them with the reason, never with their value.
+export const ignoredFlags: Record<string, string> = {
+  "access-key":
+    "Credentials come only from the VM's .env; the pasted value is not used.",
+  "secret-key":
+    "Credentials come only from the VM's .env; the pasted value is not used.",
   endpoints: storage,
   endpoint: storage,
   bucket: storage,
   "test-hosts": storage,
-  prefix:
-    "The dashboard writes each run under its own dashboard/<run-id>/ prefix.",
-  "results-dir": paths,
-  "output-dir": paths,
-  label: paths,
+  prefix: "Each run gets its own dashboard/<run-id>/ prefix.",
+  "results-dir": collected,
+  "output-dir": collected,
+  label: collected,
+  "trace-file": collected,
+  "trace-append": collected,
+  "auto-results": collected,
+  "auto-results-debug": collected,
+  "shutdown-on-complete": collected,
+  "shutdown-linger": collected,
+  headless: terminal,
+  minimal: terminal,
+  verbose: terminal,
+  "create-prefix": "Deprecated in SPT: it has no effect.",
+};
+
+// Valid spt run flags the GUI never sets, because honouring them would change
+// what runs or where its data goes. A pasted command with any of them is
+// rejected as a whole, with these reasons.
+export const blockedFlags: Record<string, string> = {
   "items-file": paths,
   "read-items-file": paths,
   "delete-items-file": paths,
-  "trace-file": paths,
-  "trace-append": paths,
   "spt-image": engine,
   "skip-image-pull": engine,
   "engine-override": engine,
@@ -301,10 +317,6 @@ export const blockedFlags: Record<string, string> = {
   force: infra,
   "attach-existing": infra,
   "dns-server": infra,
-  "auto-results": results,
-  "auto-results-debug": results,
-  "shutdown-on-complete": results,
-  "shutdown-linger": results,
   "bucket-metrics": results,
   "bucket-count": buckets,
   buckets: buckets,
@@ -322,12 +334,8 @@ export const blockedFlags: Record<string, string> = {
   "rdma-allow-missing-bytes-header": rdma,
   "rdma-buffer-pool": rdma,
   "rdma-copy-threads": rdma,
-  headless: terminal,
-  minimal: terminal,
-  verbose: terminal,
   "generate-only": debug,
   "keep-scenario": debug,
-  "create-prefix": "Deprecated in SPT: it has no effect and will be removed.",
   duration:
     "Dashboard runs are count-based; use Maximum objects and the safety limit.",
   "delete-batch-size": destructive,

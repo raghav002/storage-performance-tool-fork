@@ -73,11 +73,11 @@ describe("parseSptCommand", () => {
   it("rejects the whole command and lists every problem", () => {
     expect(
       problems(
-        "spt run write-verify --access-key AKIA --endpoints https://s3 --threads 4 --shuffle --nope 1 extra",
+        "spt run write-verify --spt-image evil:1 --duration 5m --threads 4 --shuffle --nope 1 extra",
       ),
     ).toEqual([
-      expect.stringMatching(/^--access-key: Credentials come only/),
-      expect.stringMatching(/^--endpoints: Set this in Storage configuration/),
+      expect.stringMatching(/^--spt-image: This changes what code runs/),
+      expect.stringMatching(/^--duration: Dashboard runs are count-based/),
       "--shuffle: not available for write-verify in the dashboard.",
       // "1" is read as the value of --nope, so it is not reported again.
       "--nope: not an spt run option.",
@@ -86,11 +86,38 @@ describe("parseSptCommand", () => {
   });
 
   it("never echoes the value of a rejected flag", () => {
-    const listed = problems("spt run mock -s TOPSECRETVALUE --threads 2").join(
-      " ",
-    );
-    expect(listed).toMatch(/--secret-key/);
+    const listed = problems(
+      "spt run mock --engine-override load.x=TOPSECRETVALUE --threads 2",
+    ).join(" ");
+    expect(listed).toMatch(/--engine-override/);
     expect(listed).not.toMatch(/TOPSECRETVALUE/);
+  });
+
+  it("drops dashboard-managed flags with a note instead of rejecting", () => {
+    const parsed = parseSptCommand(
+      "spt run write-verify --headless --endpoints https://s3.example --bucket b " +
+        "-s TOPSECRETVALUE --label LABELVALUE --create-prefix --threads 4",
+    );
+    expect(parsed.core).toEqual({ threads: 4 });
+    expect(parsed.flags).toEqual(["threads"]);
+    expect(parsed.ignored).toEqual([
+      expect.stringMatching(/^--headless: The dashboard always runs SPT/),
+      "--endpoints: Storage configuration sets this.",
+      "--bucket: Storage configuration sets this.",
+      expect.stringMatching(/^--secret-key: Credentials come only/),
+      expect.stringMatching(/^--label: The dashboard collects results/),
+      expect.stringMatching(/^--create-prefix: Deprecated in SPT/),
+    ]);
+    // Values are skipped with their flags: none is kept, echoed, or reported.
+    const text = JSON.stringify(parsed);
+    for (const value of ["TOPSECRETVALUE", "s3.example", "LABELVALUE"])
+      expect(text).not.toContain(value);
+  });
+
+  it("still rejects a command that also has a blocked flag", () => {
+    expect(problems("spt run mock --headless --duration 5m")).toEqual([
+      expect.stringMatching(/^--duration: Dashboard runs are count-based/),
+    ]);
   });
 
   it("rejects flags of the other workload", () => {

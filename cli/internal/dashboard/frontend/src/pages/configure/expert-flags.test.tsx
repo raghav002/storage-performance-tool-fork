@@ -461,7 +461,7 @@ describe("expert flag groups", () => {
     expect(
       within(prompt).getByText("This command can't be applied"),
     ).toBeTruthy();
-    expect(within(prompt).getByText(/--secret-key: Credentials/)).toBeTruthy();
+    // --duration rejects the command; the credential is only ever dropped.
     expect(
       within(prompt).getByText(/--duration: Dashboard runs are count-based/),
     ).toBeTruthy();
@@ -470,6 +470,27 @@ describe("expert flag groups", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(radio(/S3 write \+ verify/).checked).toBe(true);
     expect(spin(/^Maximum objects/).value).toBe("100");
+  });
+
+  it("applies a copied CLI command and lists the flags it ignores", async () => {
+    renderExpert();
+    paste(
+      document.body,
+      "spt run write-verify --headless --endpoints https://s3.example --bucket b " +
+        "--secret-key abc123 --object-count 40 --checksum crc32",
+    );
+    const prompt = await dialog();
+    expect(within(prompt).getByText("Apply this command?")).toBeTruthy();
+    expect(within(prompt).getByText("Sets 2 flags:")).toBeTruthy();
+    expect(within(prompt).getByText(/^Ignored \(4\)/)).toBeTruthy();
+    expect(
+      within(prompt).getByText("--bucket: Storage configuration sets this."),
+    ).toBeTruthy();
+    expect(prompt.textContent).not.toContain("abc123");
+    expect(prompt.textContent).not.toContain("s3.example");
+    fireEvent.click(within(prompt).getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(spin(/^Maximum objects/).value).toBe("40"));
+    expect(within(tags("object-data")).getByText("1 changed")).toBeTruthy();
   });
 
   it("closes the prompt on Escape without applying", async () => {

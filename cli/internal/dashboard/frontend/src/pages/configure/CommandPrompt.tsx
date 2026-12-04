@@ -18,6 +18,8 @@ export type CommandReview =
       advanced: Record<string, FlagValue>;
       // The flags the command sets, as "--name value" for the prompt.
       settings: string[];
+      // Flags the dashboard drops, as "--name: reason" (never their values).
+      ignored: string[];
     }
   | { kind: "reject"; problems: string[] };
 
@@ -49,6 +51,7 @@ export function reviewCommand(text: string, limits: RunLimits): CommandReview {
       options,
       advanced: parsed.advanced,
       settings,
+      ignored: parsed.ignored,
     };
   } catch (e) {
     return {
@@ -107,6 +110,19 @@ export function CommandPrompt({
             <Text size="sm" mt="sm">
               The command sets no flags.
             </Text>
+          )}
+          {review.ignored.length > 0 && (
+            <>
+              <Text size="sm" mt="sm">
+                Ignored ({review.ignored.length}), because the dashboard sets
+                these itself:
+              </Text>
+              <List size="sm" spacing={4} mt={4}>
+                {review.ignored.map((note) => (
+                  <List.Item key={note}>{note}</List.Item>
+                ))}
+              </List>
+            </>
           )}
           <Text size="xs" c="dimmed" mt="sm">
             Every setting not in the command returns to its default.

@@ -7,6 +7,7 @@ import {
   blockedFlags,
   findFlag,
   flagsFor,
+  ignoredFlags,
   shortAliases,
   type CoreField,
   type FlagValue,
@@ -22,6 +23,9 @@ export type ParsedCommand = {
   advanced: Record<string, FlagValue>;
   // Flags the command sets explicitly, in command order.
   flags: string[];
+  // Flags the command sets but the dashboard drops (see ignoredFlags), as
+  // "--name: reason". Their values are never kept.
+  ignored: string[];
 };
 
 // Thrown when any part of a command cannot be imported; the whole command is
@@ -138,6 +142,7 @@ export function parseSptCommand(text: string): ParsedCommand {
   const core: ParsedCommand["core"] = {};
   const advanced = advancedDefaults(workload);
   const flags: string[] = [];
+  const ignored: string[] = [];
 
   for (let i = 3; i < words.length; i++) {
     const word = words[i];
@@ -154,6 +159,18 @@ export function parseSptCommand(text: string): ParsedCommand {
     }
     const label = `--${flag}`;
     const def = findFlag(workload, flag);
+    if (!def && ignoredFlags[flag]) {
+      // Drop the flag and its value; note it once, by name only.
+      if (
+        inline === undefined &&
+        !boolRunFlags.has(flag) &&
+        !isFlagWord(words[i + 1])
+      )
+        i++;
+      const note = `${label}: ${ignoredFlags[flag]}`;
+      if (!ignored.includes(note)) ignored.push(note);
+      continue;
+    }
     if (!def) {
       // Consume the rejected flag's value so it is not reported again.
       if (
@@ -220,7 +237,7 @@ export function parseSptCommand(text: string): ParsedCommand {
     ))
       problems.push(`--${flag}: ${message}`);
   if (problems.length) throw new CommandError(problems);
-  return { workload, core, advanced, flags };
+  return { workload, core, advanced, flags, ignored };
 }
 
 const quoted = (v: string) =>

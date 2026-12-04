@@ -4,6 +4,7 @@ import {
   advancedDefaults,
   allRunFlags,
   blockedFlags,
+  ignoredFlags,
   driverForWorkload,
   findFlag,
   flagGroups,
@@ -158,15 +159,31 @@ describe("expert flag schema", () => {
     expect([...allRunFlags].filter((n) => !registered.has(n))).toEqual([]);
   });
 
-  it("blocks deprecated and bucket-set flags with a reason", () => {
+  it("blocks bucket-set and NIC flags with a reason", () => {
     for (const name of [
-      "create-prefix",
       "bucket-count",
       "buckets",
       "interfaces",
       "host-interfaces",
     ])
       expect(blockedFlags[name], name).toBeTruthy();
+  });
+
+  it("ignores only real flags the GUI neither offers nor blocks", () => {
+    for (const name of Object.keys(ignoredFlags)) {
+      expect(allRunFlags.has(name), name).toBe(true);
+      expect(blockedFlags[name], name).toBeUndefined();
+      for (const w of workloads)
+        expect(findFlag(w, name), `${w} ${name}`).toBeUndefined();
+    }
+    for (const name of [
+      "headless",
+      "endpoints",
+      "bucket",
+      "secret-key",
+      "create-prefix",
+    ])
+      expect(ignoredFlags[name], name).toBeTruthy();
   });
 
   it.each(workloads)("%s describes each flag in one or two sentences", (w) => {

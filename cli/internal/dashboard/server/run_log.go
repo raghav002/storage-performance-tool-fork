@@ -22,10 +22,15 @@ const (
 var (
 	ansiPattern = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
 	// Also covers --storage-auth-secret=… and bare secret: … / secret= … forms.
-	secretPattern = regexp.MustCompile(`(?i)(--[\w-]*secret[\w-]*|(?:access|secret)[_-]?key(?:[_-]?id)?|password|passwd|token|authorization|credentials?|secret)(["']?\s*[:=]\s*|\s+)("[^"]*"|'[^']*'|\S+)`)
-	levelWords    = map[string]string{"TRACE": "debug", "DEBUG": "debug", "INFO": levelInfo, "WARN": levelWarn, "WARNING": levelWarn, "ERROR": levelError, "FATAL": levelError, "SEVERE": levelError}
-	consoleError  = regexp.MustCompile(`\b(ERROR|FATAL|Error:|failed)\b`)
-	consoleWarn   = regexp.MustCompile(`\b(WARN|WARNING|Warning:)\b`)
+	secretPattern = regexp.MustCompile(`(?i)(--[\w-]*secret[\w-]*|(?:access|secret)[_-]?key(?:[_-]?id)?|password|passwd|token|credentials?|secret)(["']?\s*[:=]\s*|\s+)("[^"]*"|'[^']*'|\S+)`)
+	// An unquoted Authorization value may include a scheme and several fields
+	// (for example AWS SigV4). Mask through the end of that line, not just its
+	// first word. Quoted values stop at their closing quote to preserve JSON.
+	authorizationPattern      = regexp.MustCompile(`(?i)(\b(?:proxy-)?authorization["']?[ \t]*[:=][ \t]*)("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\r\n]+)`)
+	authorizationSpacePattern = regexp.MustCompile(`(?i)(\b(?:proxy-)?authorization[ \t]+)((?:Bearer|Basic|AWS4-HMAC-SHA256)[ \t]+[^\r\n]+|"(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^:= \t\r\n]\S*)`)
+	levelWords                = map[string]string{"TRACE": "debug", "DEBUG": "debug", "INFO": levelInfo, "WARN": levelWarn, "WARNING": levelWarn, "ERROR": levelError, "FATAL": levelError, "SEVERE": levelError}
+	consoleError              = regexp.MustCompile(`\b(ERROR|FATAL|Error:|failed)\b`)
+	consoleWarn               = regexp.MustCompile(`\b(WARN|WARNING|Warning:)\b`)
 )
 
 type logLine struct {
@@ -38,6 +43,16 @@ type logLine struct {
 // redactLine masks anything that looks like a credential value. SPT does not log
 // keys today; this is defense in depth because log text is shown in a browser.
 func redactLine(s string) string {
+	for _, pattern := range []*regexp.Regexp{authorizationPattern, authorizationSpacePattern} {
+		s = pattern.ReplaceAllStringFunc(s, func(match string) string {
+			parts := pattern.FindStringSubmatch(match)
+			value := "[redacted]"
+			if parts[2][0] == '"' || parts[2][0] == '\'' {
+				value = parts[2][:1] + value + parts[2][:1]
+			}
+			return parts[1] + value
+		})
+	}
 	return secretPattern.ReplaceAllString(s, "${1}${2}[redacted]")
 }
 

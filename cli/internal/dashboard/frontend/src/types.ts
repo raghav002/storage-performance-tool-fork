@@ -1,5 +1,5 @@
 export type RunMode = "guided" | "expert";
-export type Workload = "write-verify" | "delete" | "mock";
+export type Workload = "write-verify" | "write" | "delete" | "mock";
 export type DeleteOptions = {
   batch_size: number;
   validate_inventory: boolean;
@@ -28,6 +28,9 @@ export type Options = {
   max_runtime_seconds: number;
   // "s3" (default): write + verify on the configured bucket. "mock": SPT's mock driver, no S3.
   driver?: Driver;
+  // Expert spt run flags by name, without "--": booleans as true/false,
+  // everything else as text. Only sent for workloads whose flags are applied.
+  flags?: Record<string, string | boolean>;
 };
 export type Driver = "s3" | "mock";
 export type DeleteDetail = {

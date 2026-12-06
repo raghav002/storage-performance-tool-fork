@@ -79,7 +79,7 @@ func (d deleteLimits) validate() error {
 }
 
 func (a *app) validateWorkload(o options) error {
-	if o.Workload != "" && o.Workload != driverWriteVerify && o.Workload != "delete" && o.Workload != driverMock {
+	if o.Workload != "" && o.Workload != driverWriteVerify && o.Workload != workloadWrite && o.Workload != "delete" && o.Workload != driverMock {
 		return userError("Choose a supported dashboard workload.")
 	}
 	if o.Workload == "delete" {
@@ -92,10 +92,13 @@ func (a *app) validateWorkload(o options) error {
 		if o.Delete == nil {
 			return userError("Choose the Delete settings.")
 		}
+		if len(o.Flags) > 0 {
+			return userError("SPT flags can only be set in expert mode.")
+		}
 	} else if o.Delete != nil {
 		return userError("Delete settings require the Delete workload.")
 	}
-	if (o.Workload == driverMock && o.Driver != driverMock) || (o.Workload == driverWriteVerify && o.Driver == driverMock) {
+	if (o.Workload == driverMock) != (o.Driver == driverMock) && o.Workload != "" {
 		return userError("The workload and storage driver do not match.")
 	}
 	return nil

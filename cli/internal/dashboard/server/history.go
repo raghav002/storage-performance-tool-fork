@@ -254,24 +254,16 @@ func (a *app) savedRun(runID string, latest map[string]any, includeMetrics bool)
 	if startedAt == "" {
 		startedAt = str(params["generatedAt"])
 	}
-	scenario, _ := params["scenarioParams"].(map[string]any)
-	var options any = map[string]any{
-		"object_count":       scenario["ObjectCount"],
-		"object_size":        scenario["ObjectSize"],
-		keyThreads:           scenario["Threads"],
-		keyMaxRuntimeSeconds: params["autoTerminateSeconds"],
-		"driver":             savedRunDriver(params),
-		"workload":           str(params["workloadType"]),
-	}
+	var options any = savedRunOptions(params, nil)
 	status := savedRunStatus(dir, paramsDir, params, metricsSummaries(metrics))
 	job := map[string]any{keyRunID: runID, keyStatus: status, keyStartedAt: startedAt, keyOptions: options}
 	if record := a.readRunRecord(runID); record != nil {
 		// The dashboard recorded how this run ended; that outranks the file heuristic.
 		status = str(record[keyStatus])
 		job = record
-		if recorded, ok := record[keyOptions].(map[string]any); ok {
-			options = recorded
-		}
+		// The record also holds the options the run was started with (mode,
+		// workload, expert flags), which SPT's params file cannot tell.
+		options = savedRunOptions(params, record[keyOptions])
 		job[keyOptions] = options
 	}
 	if latest != nil && str(latest[keyRunID]) == runID {
@@ -362,7 +354,24 @@ func traceLogOutcome(dir string) string {
 	return outcome
 }
 
-// savedRunDriver is the storage driver a saved run used, from its run parameters.
+func savedRunOptions(params map[string]any, saved any) map[string]any {
+	if record, ok := saved.(map[string]any); ok {
+		return cloneMap(record)
+	}
+	scenario, _ := params["scenarioParams"].(map[string]any)
+	options := map[string]any{
+		"object_count":       scenario["ObjectCount"],
+		"object_size":        scenario["ObjectSize"],
+		keyThreads:           scenario["Threads"],
+		keyMaxRuntimeSeconds: params["autoTerminateSeconds"],
+		"driver":             savedRunDriver(params),
+	}
+	if workload := str(params["workloadType"]); workload == workloadWrite || workload == "delete" {
+		options["workload"] = workload
+	}
+	return options
+}
+
 func savedRunDriver(params map[string]any) string {
 	if str(params["workloadType"]) == driverMock {
 		return driverMock

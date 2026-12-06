@@ -8,7 +8,7 @@ import {
   Title,
 } from "@mantine/core";
 import { useState } from "react";
-import type { Driver, Options, RunMode, State, Workload } from "../../types";
+import type { Options, RunMode, State, Workload } from "../../types";
 import { useStartRun } from "../../api/mutations";
 import { defaults } from "../../config";
 import { formatNumber as fmt } from "../../utils/metrics";
@@ -20,7 +20,20 @@ import {
   validateOptions,
   type OptionErrors,
 } from "../../utils/validation";
+import {
+  advancedDefaults,
+  appliedWorkloads,
+  changedFlags,
+  runFlags,
+  driverForWorkload,
+  workloadRequest,
+  type FlagValue,
+  type Workload as ExpertWorkload,
+} from "../../flags/schema";
+import { validateAdvanced } from "../../flags/validate";
 import { fromDraft, toDraft, type ExpertDraft } from "./configuration";
+
+type AdvancedValues = Record<string, FlagValue>;
 import { ExpertWorkspace } from "./ExpertWorkspace";
 import { DeleteFields, initialDeleteOptions } from "./DeleteFields";
 import { GuidedFields } from "./GuidedFields";
@@ -45,23 +58,56 @@ export function ConfigurePage({
   const [guided, setGuided] = useState<Options>({ ...defaults }),
     [draft, setDraft] = useState<ExpertDraft>(() => toDraft(defaults)),
     [review, setReview] = useState(false),
-    [storageDirty, setStorageDirty] = useState(false);
-  const driver: Driver = workload === "mock" ? "mock" : "s3";
+    [storageDirty, setStorageDirty] = useState(false),
+    // Expert flags, kept per workload so switching keeps each one's values.
+    // Sent with a run only for workloads whose flags the server applies.
+    [advancedByWorkload, setAdvancedByWorkload] = useState<
+      Record<ExpertWorkload, AdvancedValues>
+    >(() => ({
+      "write-verify": advancedDefaults("write-verify"),
+      write: advancedDefaults("write"),
+      mock: advancedDefaults("mock"),
+    }));
+  // Only mock runs on SPT's mock driver; both S3 workloads need verified storage.
+  const expertWorkload = workload === "delete" ? "write-verify" : workload;
+  const driver = driverForWorkload(expertWorkload);
+  const advanced = advancedByWorkload[expertWorkload];
+  const setAdvanced = (w: ExpertWorkload, values: AdvancedValues) =>
+    setAdvancedByWorkload((all) => ({ ...all, [w]: values }));
   const startMutation = useStartRun();
   const busy = startMutation.isPending;
   const error = startMutation.error?.message ?? "";
   const limits = state?.limits ?? fallbackLimits;
+  // Expert flags reach the run only where the server applies them.
+  const applied =
+    workload !== "delete" &&
+    mode === "expert" &&
+    appliedWorkloads.has(workload);
+  const flags = applied ? runFlags(expertWorkload, advanced) : {};
   const config: Options = {
     ...(workload === "delete"
       ? deletion
       : mode === "expert"
         ? fromDraft(draft)
         : { ...guided, mode: "guided" }),
-    workload,
-    ...(driver === "mock" ? { driver } : {}),
+    ...(workload === "delete" ? { workload } : workloadRequest(workload)),
+    ...(Object.keys(flags).length ? { flags } : {}),
   };
   const errors: OptionErrors = validateOptions(config, limits);
-  const valid = Object.keys(errors).length === 0;
+  const advancedErrors = validateAdvanced(
+    expertWorkload,
+    advanced,
+    config.object_size,
+  );
+  // Applied flags must be valid to start a run; preview-only ones never block.
+  const valid =
+    Object.keys(errors).length === 0 &&
+    (!applied || Object.keys(advancedErrors).length === 0);
+  const previewOnly =
+    mode === "expert" && workload !== "delete" && !applied
+      ? changedFlags(expertWorkload, advanced)
+      : [];
+  const appliedFlags = applied ? changedFlags(expertWorkload, advanced) : [];
   const totalBytes =
     (parseSize(config.object_size) ?? 0) *
     (Number.isFinite(config.object_count) ? config.object_count : 0);
@@ -99,7 +145,7 @@ export function ConfigurePage({
       <Text className="mt-compact mb-section">
         {workload === "delete"
           ? "Create test objects, then measure how quickly SPT deletes them."
-          : "Write test objects, read them back to verify integrity, then clean up the run’s objects."}
+          : "Choose where SPT runs and what it does: write and verify, write only, or exercise the mock driver."}
       </Text>
       {state?.job?.status === "running" && (
         <Alert role="note">
@@ -157,6 +203,11 @@ export function ConfigurePage({
               />
             )}
             <Radio
+              value="write"
+              label="S3 write"
+              description="Writes objects to the configured bucket without reading them back, then cleans them up."
+            />
+            <Radio
               value="mock"
               label="Mock driver"
               description="Runs SPT's mock storage driver. No S3 endpoint or credentials are used; for smoke tests only."
@@ -179,11 +230,15 @@ export function ConfigurePage({
           {review ? (
             <RunReview
               config={config}
-              driver={driver}
+              workload={workload}
               mode={mode}
               clients={clients}
               totalBytes={totalBytes}
               draft={draft}
+              advanced={advanced}
+              advancedValid={Object.keys(advancedErrors).length === 0}
+              previewOnly={previewOnly}
+              appliedFlags={appliedFlags}
               busy={busy}
               ready={ready}
               onEdit={() => setReview(false)}
@@ -219,7 +274,14 @@ export function ConfigurePage({
                   limits={limits}
                   verified={verified}
                   clients={clients}
-                  driver={driver}
+                  workload={expertWorkload}
+                  setWorkload={(w) => {
+                    setWorkload(w);
+                    setReview(false);
+                  }}
+                  advanced={advanced}
+                  setAdvanced={setAdvanced}
+                  advancedErrors={advancedErrors}
                 />
               ) : (
                 <GuidedFields

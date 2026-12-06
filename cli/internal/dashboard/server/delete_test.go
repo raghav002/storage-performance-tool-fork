@@ -25,6 +25,7 @@ func deleteTestOptions() options {
 func TestDeleteRequestRejectsUnsupportedAndConflictingSettings(t *testing.T) {
 	for name, change := range map[string]func(*options){
 		"expert":                  func(o *options) { o.Mode = modeExpert },
+		"expert flags":            func(o *options) { o.Flags = map[string]any{"cleanup": false} },
 		"mock":                    func(o *options) { o.Driver = driverMock },
 		"unknown workload":        func(o *options) { o.Workload = "read" },
 		"missing settings":        func(o *options) { o.Delete = nil },

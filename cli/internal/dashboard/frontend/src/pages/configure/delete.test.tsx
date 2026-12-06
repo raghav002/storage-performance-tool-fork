@@ -17,7 +17,8 @@ import { initialDeleteOptions } from "./DeleteFields";
 import { fallbackLimits, validateOptions } from "../../utils/validation";
 import { apiClient } from "../../api/client";
 import { rowPhase, phaseName } from "../../utils/metrics";
-import { toDraft, parseExpertCommand } from "./configuration";
+import { toDraft } from "./configuration";
+import { parseSptCommand } from "../../flags/command";
 import { runWorkloadType } from "../../utils/catalog";
 import { PhaseResults } from "../../components/RunMetrics";
 
@@ -205,6 +206,65 @@ it("keeps Delete out of the Expert form and restores normal write settings", () 
   expect(screen.queryByLabelText("Objects per request")).toBeNull();
 });
 
+it("keeps write flags separate from Guided Delete settings", async () => {
+  let submitted: Record<string, unknown> | undefined;
+  apiClient.defaults.adapter = async (config) => {
+    submitted = JSON.parse(config.data);
+    return {
+      data: { job: { run_id: "mt-dashboard-test", status: "running" } },
+      status: 202,
+      statusText: "Accepted",
+      headers: { "content-type": "application/json" },
+      config,
+    };
+  };
+  const { rerender, started } = setup();
+  const changeMode = (mode: "guided" | "expert") =>
+    rerender(
+      <ConfigurePage
+        state={state()}
+        mode={mode}
+        offline={false}
+        onStarted={started}
+      />,
+    );
+  changeMode("expert");
+  fireEvent.click(screen.getByRole("radio", { name: "S3 write" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cleanup" }));
+  const writeCleanup = await screen.findByRole("switch", {
+    name: /^Clean up written objects/,
+  });
+  expect((writeCleanup as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(writeCleanup);
+  changeMode("guided");
+  fireEvent.click(screen.getByRole("radio", { name: "Delete" }));
+  expect(
+    (
+      screen.getByLabelText(
+        "Retry deletion of leftover test objects",
+      ) as HTMLInputElement
+    ).checked,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Review run" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start run" }));
+  await waitFor(() => expect(started).toHaveBeenCalledOnce());
+  expect(submitted).toMatchObject({
+    workload: "delete",
+    delete: { cleanup: true },
+  });
+  expect(submitted!.flags).toBeUndefined();
+  changeMode("expert");
+  fireEvent.click(screen.getByRole("radio", { name: "S3 write" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cleanup" }));
+  expect(
+    (
+      (await screen.findByRole("switch", {
+        name: /^Clean up written objects/,
+      })) as HTMLInputElement
+    ).checked,
+  ).toBe(false);
+});
+
 it("validates custom Delete presets and exclusive budgets", () => {
   const limits = {
     ...fallbackLimits,
@@ -228,9 +288,9 @@ it("validates custom Delete presets and exclusive budgets", () => {
     ).delete,
   ).toBeTruthy();
   expect(() => toDraft(o)).toThrow(/Delete settings/);
-  expect(() =>
-    parseExpertCommand("spt run delete --object-count 10", o, limits),
-  ).toThrow(/write-verify/);
+  expect(() => parseSptCommand("spt run delete --object-count 10")).toThrow(
+    /not delete/,
+  );
   expect(runWorkloadType(null, { options: o })).toBe("delete");
 });
 

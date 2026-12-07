@@ -157,7 +157,7 @@ describe("parseSptCommand", () => {
 
   it("names the supported workloads", () => {
     expect(problems("spt run read")).toEqual([
-      "The dashboard runs write-verify, write and mock only, not read.",
+      "Expert mode runs write-verify, write and mock only, not read.",
     ]);
     expect(problems("spt run")).toEqual([
       "Name the workload: spt run write-verify, spt run write or spt run mock.",

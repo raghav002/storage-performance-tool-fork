@@ -134,7 +134,7 @@ export function parseSptCommand(text: string): ParsedCommand {
   if (!workloads.includes(name as Workload))
     throw new CommandError([
       otherWorkloads.includes(name)
-        ? `The dashboard runs write-verify, write and mock only, not ${name}.`
+        ? `Expert mode runs write-verify, write and mock only, not ${name}.`
         : "Name the workload: spt run write-verify, spt run write or spt run mock.",
     ]);
   const workload = name as Workload;

@@ -27,6 +27,30 @@ const core = {
 };
 
 describe("expert profiles", () => {
+  it.each([profileStorageKey, legacyProfileStorageKey])(
+    "keeps Delete settings out of profiles from %s",
+    (key) => {
+      const storage = memoryStorage({
+        [key]: JSON.stringify([
+          {
+            name: "delete",
+            workload: "delete",
+            options: { ...core, workload: "delete" },
+          },
+          {
+            name: "nested delete",
+            workload: "write",
+            options: { ...core, delete: { cleanup: true } },
+          },
+          { name: "write", workload: "write", options: core },
+        ]),
+      });
+      expect(readProfiles(storage).map((profile) => profile.name)).toEqual([
+        "write",
+      ]);
+    },
+  );
+
   it("saves the workload, core settings and preview-only flags", () => {
     const storage = memoryStorage();
     const saved = saveProfile(storage, [], {

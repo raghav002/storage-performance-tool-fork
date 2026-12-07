@@ -8,7 +8,7 @@ import {
   Title,
 } from "@mantine/core";
 import { useState } from "react";
-import type { Options, RunMode, State } from "../../types";
+import type { Options, RunMode, State, Workload } from "../../types";
 import { useStartRun } from "../../api/mutations";
 import { defaults } from "../../config";
 import { formatNumber as fmt } from "../../utils/metrics";
@@ -28,13 +28,14 @@ import {
   driverForWorkload,
   workloadRequest,
   type FlagValue,
-  type Workload,
+  type Workload as ExpertWorkload,
 } from "../../flags/schema";
 import { validateAdvanced } from "../../flags/validate";
 import { fromDraft, toDraft, type ExpertDraft } from "./configuration";
 
 type AdvancedValues = Record<string, FlagValue>;
 import { ExpertWorkspace } from "./ExpertWorkspace";
+import { DeleteFields, initialDeleteOptions } from "./DeleteFields";
 import { GuidedFields } from "./GuidedFields";
 import { RunReview } from "./RunReview";
 import { StorageConfiguration } from "./StorageConfiguration";
@@ -50,40 +51,51 @@ export function ConfigurePage({
   offline: boolean;
   onStarted: () => void;
 }) {
+  const [workload, setWorkload] = useState<Workload>("write-verify");
+  const [deletion, setDeletion] = useState<Options>(() =>
+    initialDeleteOptions(fallbackLimits),
+  );
   const [guided, setGuided] = useState<Options>({ ...defaults }),
     [draft, setDraft] = useState<ExpertDraft>(() => toDraft(defaults)),
     [review, setReview] = useState(false),
     [storageDirty, setStorageDirty] = useState(false),
-    [workload, setWorkload] = useState<Workload>("write-verify"),
     // Expert flags, kept per workload so switching keeps each one's values.
     // Sent with a run only for workloads whose flags the server applies.
     [advancedByWorkload, setAdvancedByWorkload] = useState<
-      Record<Workload, AdvancedValues>
+      Record<ExpertWorkload, AdvancedValues>
     >(() => ({
       "write-verify": advancedDefaults("write-verify"),
       write: advancedDefaults("write"),
       mock: advancedDefaults("mock"),
     }));
   // Only mock runs on SPT's mock driver; both S3 workloads need verified storage.
-  const driver = driverForWorkload(workload);
-  const advanced = advancedByWorkload[workload];
-  const setAdvanced = (w: Workload, values: AdvancedValues) =>
+  const expertWorkload = workload === "delete" ? "write-verify" : workload;
+  const driver = driverForWorkload(expertWorkload);
+  const advanced = advancedByWorkload[expertWorkload];
+  const setAdvanced = (w: ExpertWorkload, values: AdvancedValues) =>
     setAdvancedByWorkload((all) => ({ ...all, [w]: values }));
   const startMutation = useStartRun();
   const busy = startMutation.isPending;
   const error = startMutation.error?.message ?? "";
   const limits = state?.limits ?? fallbackLimits;
   // Expert flags reach the run only where the server applies them.
-  const applied = mode === "expert" && appliedWorkloads.has(workload);
-  const flags = applied ? runFlags(workload, advanced) : {};
+  const applied =
+    workload !== "delete" &&
+    mode === "expert" &&
+    appliedWorkloads.has(workload);
+  const flags = applied ? runFlags(expertWorkload, advanced) : {};
   const config: Options = {
-    ...(mode === "expert" ? fromDraft(draft) : { ...guided, mode: "guided" }),
-    ...workloadRequest(workload),
+    ...(workload === "delete"
+      ? deletion
+      : mode === "expert"
+        ? fromDraft(draft)
+        : { ...guided, mode: "guided" }),
+    ...(workload === "delete" ? { workload } : workloadRequest(workload)),
     ...(Object.keys(flags).length ? { flags } : {}),
   };
   const errors: OptionErrors = validateOptions(config, limits);
   const advancedErrors = validateAdvanced(
-    workload,
+    expertWorkload,
     advanced,
     config.object_size,
   );
@@ -92,8 +104,10 @@ export function ConfigurePage({
     Object.keys(errors).length === 0 &&
     (!applied || Object.keys(advancedErrors).length === 0);
   const previewOnly =
-    mode === "expert" && !applied ? changedFlags(workload, advanced) : [];
-  const appliedFlags = applied ? changedFlags(workload, advanced) : [];
+    mode === "expert" && workload !== "delete" && !applied
+      ? changedFlags(expertWorkload, advanced)
+      : [];
+  const appliedFlags = applied ? changedFlags(expertWorkload, advanced) : [];
   const totalBytes =
     (parseSize(config.object_size) ?? 0) *
     (Number.isFinite(config.object_count) ? config.object_count : 0);
@@ -102,6 +116,7 @@ export function ConfigurePage({
   if (mode !== previousMode) {
     setPreviousMode(mode);
     setReview(false);
+    if (mode === "expert" && workload === "delete") setWorkload("write-verify");
   }
   const clients = state?.storage?.hosts.length ?? 1;
   const { verified, targetReady } = driverReadiness(
@@ -128,8 +143,9 @@ export function ConfigurePage({
       </span>
       <Title order={1}>Configure a run</Title>
       <Text className="mt-compact mb-section">
-        Choose where SPT runs and what it does: write and verify, write only, or
-        exercise the mock driver.
+        {workload === "delete"
+          ? "Create test objects, then measure how quickly SPT deletes them."
+          : "Choose where SPT runs and what it does: write and verify, write only, or exercise the mock driver."}
       </Text>
       {state?.job?.status === "running" && (
         <Alert role="note">
@@ -169,6 +185,7 @@ export function ConfigurePage({
           disabled={busy}
           onChange={(value) => {
             setWorkload(value as Workload);
+            if (value === "delete") setDeletion(initialDeleteOptions(limits));
             setReview(false);
           }}
         >
@@ -178,6 +195,13 @@ export function ConfigurePage({
               label="S3 write + verify"
               description="Writes, reads back, and cleans up objects in the configured bucket."
             />
+            {mode === "guided" && (
+              <Radio
+                value="delete"
+                label="Delete"
+                description="Creates its own test objects, then measures deletion. Existing data is not selected."
+              />
+            )}
             <Radio
               value="write"
               label="S3 write"
@@ -229,11 +253,20 @@ export function ConfigurePage({
               }}
             >
               <Text size="sm" className="my-comfortable">
-                {mode === "expert"
-                  ? "Expert mode: enter any values within the server's limits."
-                  : "Guided mode: choose from preset sizes for short, safe runs. Switch to Expert in the top bar for custom values."}
+                {workload === "delete"
+                  ? "Guided Delete: choose preset settings for a finite test."
+                  : mode === "expert"
+                    ? "Expert mode: enter any values within the server's limits."
+                    : "Guided mode: choose from preset sizes for short, safe runs. Switch to Expert in the top bar for custom values."}
               </Text>
-              {mode === "expert" ? (
+              {workload === "delete" ? (
+                <DeleteFields
+                  config={deletion}
+                  setConfig={setDeletion}
+                  errors={errors}
+                  limits={limits}
+                />
+              ) : mode === "expert" ? (
                 <ExpertWorkspace
                   draft={draft}
                   setDraft={setDraft}
@@ -241,7 +274,7 @@ export function ConfigurePage({
                   limits={limits}
                   verified={verified}
                   clients={clients}
-                  workload={workload}
+                  workload={expertWorkload}
                   setWorkload={(w) => {
                     setWorkload(w);
                     setReview(false);
@@ -270,7 +303,12 @@ export function ConfigurePage({
                 <strong>{fmt(totalBytes / 1048576, 2)} MiB</strong>
                 {mode === "expert" &&
                   ` of ${formatBytes(limits.expert.max_total_bytes)} allowed`}{" "}
-                · Unique prefix · Best effort cleanup
+                · Unique prefix ·{" "}
+                {workload === "delete"
+                  ? config.delete?.cleanup
+                    ? "Residual cleanup enabled"
+                    : "Residual cleanup off"
+                  : "Best effort cleanup"}
               </Alert>
               <Button variant="filled" type="submit" disabled={!valid}>
                 Review run

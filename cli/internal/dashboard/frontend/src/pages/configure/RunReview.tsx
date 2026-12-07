@@ -1,12 +1,8 @@
 import { Alert, Button, Code, Text, Title } from "@mantine/core";
-import {
-  workloadName,
-  type FlagDef,
-  type FlagValue,
-  type Workload,
-} from "../../flags/schema";
-import type { Options, RunMode } from "../../types";
+import { workloadName, type FlagDef, type FlagValue } from "../../flags/schema";
+import type { Options, RunMode, Workload } from "../../types";
 import { formatNumber as fmt } from "../../utils/metrics";
+import { DeleteReview } from "./DeleteReview";
 import { expertCommand, type ExpertDraft } from "./configuration";
 
 export function RunReview({
@@ -54,8 +50,8 @@ export function RunReview({
       )}
       <div className="p-lg bg-surface-review rounded-md mb-lg">
         <Title order={2}>
-          {workloadName(workload)} · {mode === "expert" ? "Expert" : "Guided"} ·{" "}
-          {clients} client machine
+          {workload === "delete" ? "Delete" : workloadName(workload)} ·{" "}
+          {mode === "expert" ? "Expert" : "Guided"} · {clients} client machine
           {clients === 1 ? "" : "s"}
         </Title>
         <dl className="grid grid-cols-2 gap-lg max-[47.5rem]:grid-cols-1">
@@ -83,14 +79,16 @@ export function RunReview({
               {config.threads}
             </dd>
           </div>
-          <div>
-            <dt className="text-muted text-caption/[inherit] mb-1.75">
-              Safety time limit
-            </dt>
-            <dd className="m-0 text-control/[inherit] font-semibold wrap-anywhere">
-              {config.max_runtime_seconds}s
-            </dd>
-          </div>
+          {config.workload !== "delete" && (
+            <div>
+              <dt className="text-muted text-caption/[inherit] mb-1.75">
+                Safety time limit
+              </dt>
+              <dd className="m-0 text-control/[inherit] font-semibold wrap-anywhere">
+                {config.max_runtime_seconds}s
+              </dd>
+            </div>
+          )}
         </dl>
         {appliedFlags.length > 0 && (
           <div className="mt-sm">
@@ -104,7 +102,9 @@ export function RunReview({
             </div>
           </div>
         )}
-        {workload === "mock" ? (
+        {workload === "delete" ? (
+          <DeleteReview options={config.delete!} />
+        ) : workload === "mock" ? (
           <Text size="sm" className="mt-xs">
             Mock run: no data is written to S3. Results show SPT's mock driver,
             not storage performance.
@@ -116,7 +116,7 @@ export function RunReview({
             unique prefix isolates this run. Cleanup is best effort.
           </Text>
         )}
-        {mode === "expert" && (
+        {mode === "expert" && workload !== "delete" && (
           <div className="mt-3.5">
             <strong className="text-sm/[inherit]">CLI settings preview</strong>
             <Code

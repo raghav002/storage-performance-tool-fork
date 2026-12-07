@@ -48,7 +48,7 @@ func (a *app) handleRun(w http.ResponseWriter, r *http.Request) {
 	dec.DisallowUnknownFields()
 	var opts options
 	if err := dec.Decode(&opts); err != nil {
-		writeJSON(w, 400, map[string]any{keyError: "Choose a supported object count, size, thread count, and maximum runtime."})
+		writeJSON(w, 400, map[string]any{keyError: "Choose supported dashboard workload settings."})
 		return
 	}
 	if err := ensureEOF(dec); err != nil {
@@ -238,15 +238,11 @@ func (a *app) validateOptions(o options) error {
 	if o.Driver != "" && o.Driver != driverS3 && o.Driver != driverMock {
 		return userError("Choose the S3 or mock storage driver.")
 	}
-	// "workload" names the workload; the driver must agree with it. Requests
-	// that only set driver "mock" (older clients) still start a mock run.
-	switch o.Workload {
-	case "", driverWriteVerify, workloadWrite, driverMock:
-	default:
-		return userError("Choose a supported dashboard workload.")
+	if err := a.validateWorkload(o); err != nil {
+		return err
 	}
-	if (o.Workload == driverMock) != (o.Driver == driverMock) && o.Workload != "" {
-		return userError("The workload and storage driver do not match.")
+	if o.Workload == "delete" {
+		return a.validateDelete(o)
 	}
 	switch o.Mode {
 	case "", modeGuided:
@@ -369,6 +365,9 @@ func unlockClose(f *os.File) {
 }
 
 func (a *app) buildArgv(runDir, runID string, o options, target map[string]any) []string {
+	if o.Workload == "delete" {
+		return a.buildDeleteArgv(runDir, runID, o, target)
+	}
 	if o.Driver == driverMock {
 		// "spt run mock" selects the dummy-mock driver; it takes no endpoint, bucket, or credentials.
 		flags, _ := expertFlagValues(driverMock, o.Flags, o.ObjectSize)
@@ -390,6 +389,11 @@ func (a *app) childEnvironment(o options, target map[string]any) []string {
 		// Dashboard runs don't support NIC sets. SPT rejects a mock run that has one, and a NIC
 		// set would change an S3 run, so an operator's .env must not pass one to SPT.
 		"SPT_INTERFACES": "", "SPT_HOST_INTERFACES": ""}
+	if o.Workload == "delete" {
+		set["SPT_RDMA"] = "false"
+		set["SPT_PART_SIZE"] = ""
+		set["S3_BUCKETS"] = ""
+	}
 	for k, v := range set {
 		values[k] = v
 	}

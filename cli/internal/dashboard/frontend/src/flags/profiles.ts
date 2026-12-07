@@ -31,6 +31,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 function readCore(raw: unknown): Options | null {
   if (!isObject(raw)) return null;
+  if (raw.workload === "delete" || raw.delete) return null;
   const { object_count, object_size, threads, max_runtime_seconds } = raw;
   if (
     typeof object_count !== "number" ||

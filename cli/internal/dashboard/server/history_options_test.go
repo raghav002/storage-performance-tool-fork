@@ -80,3 +80,26 @@ func TestRunHistoryReadsTheWorkloadOfRunsWithoutARecord(t *testing.T) {
 		t.Errorf("old write-verify run gained a workload: %v", got[oldWriteVerify])
 	}
 }
+
+func TestRunHistoryKeepsDeleteSettings(t *testing.T) {
+	a, _ := newDeleteResultsApp(t)
+	if got := historyOptions(t, a)[csvExportRunID]; got["workload"] != "delete" {
+		t.Fatalf("Delete workload missing without a run record: %v", got)
+	}
+	started := deleteTestOptions()
+	started.Delete.Cleanup = true
+	if err := a.writeRunRecord(map[string]any{keyRunID: csvExportRunID, keyStatus: jobCompleted, keyOptions: started}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(where string, opts map[string]any) {
+		t.Helper()
+		deletion, _ := opts["delete"].(map[string]any)
+		if opts["workload"] != "delete" || opts["mode"] != modeGuided || deletion["batch_size"] != 10.0 || deletion["cleanup"] != true {
+			t.Errorf("%s lost Delete settings: %v", where, opts)
+		}
+	}
+	check("GET /api/runs", historyOptions(t, a)[csvExportRunID])
+	job := savedRunStatusOf(t, a, csvExportRunID)
+	opts, _ := job["options"].(map[string]any)
+	check("GET /api/runs/{id}", opts)
+}

@@ -1,6 +1,6 @@
 # SPT Dashboard
 
-A small Go web server with an embedded React dashboard for running bounded SPT write + verify, write and mock workloads and reviewing their metrics.
+A small Go web server with an embedded React dashboard for running bounded SPT workloads and reviewing their metrics.
 
 ## Build
 
@@ -163,6 +163,16 @@ Step 2 of **Configure run** offers three workloads, in Guided and Expert mode:
 - Omitting `workload` keeps the old behaviour, so existing clients are unaffected: `"driver": "mock"` alone starts a mock run, and nothing at all starts S3 write + verify.
 
 With more than one client machine, the live dashboard also shows a **per-machine** table read from each machine's own `/metrics/json`. These rows are shown next to the fleet totals and are never summed with them.
+
+## Guided Delete workload
+
+In Guided mode, pick **Delete** under **Configure run, Step 2**. Creates test objects, then measures how fast they get deleted. Only uses objects from that run.
+
+Settings grouped into **Objects**, **Load**, **Verification**, **Failure policy** and **Cleanup**. Pick the values, review, then start.
+
+Results show object creation, deletion and cleanup separately. Successful requests alone don't prove the objects are gone. Turn on verification to check.
+
+No time limit for this workload. Ends after the selected objects are processed. Use **Stop run** to end it early.
 
 ## Results catalog
 

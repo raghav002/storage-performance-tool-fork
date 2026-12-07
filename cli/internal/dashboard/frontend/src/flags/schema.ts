@@ -52,7 +52,7 @@ export type FlagKind =
 export type FlagValue = string | boolean;
 export type CoreField = Exclude<
   keyof Options,
-  "mode" | "driver" | "workload" | "flags"
+  "mode" | "driver" | "workload" | "delete" | "flags"
 >;
 
 export type FlagDef = {

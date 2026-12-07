@@ -8,7 +8,7 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { State } from "../../types";
 import { useVerifyStorage } from "../../api/mutations";
 import { ConnectionGraph } from "../../components/ConnectionGraph";
@@ -30,6 +30,7 @@ export function StorageConfiguration({
   const [form, setForm] = useState<Form | null>(null);
   const [validationError, setValidationError] = useState("");
   const verification = useVerifyStorage();
+  const submitting = useRef(false);
   const busy = verification.isPending;
   const error = validationError || verification.error?.message || "";
   // Copy the saved settings once; later polls must not overwrite what is being typed.
@@ -68,7 +69,14 @@ export function StorageConfiguration({
     });
 
   function verify() {
-    if (locked || !form || offline || state?.job?.status === "running") return;
+    if (
+      submitting.current ||
+      locked ||
+      !form ||
+      offline ||
+      state?.job?.status === "running"
+    )
+      return;
     if (!entered.length) {
       setValidationError("Add at least one client machine.");
       return;
@@ -78,9 +86,16 @@ export function StorageConfiguration({
       return;
     }
     setValidationError("");
+    // Two clicks can arrive before the pending mutation disables the button.
+    submitting.current = true;
     verification.mutate(
       { hosts: entered, endpoint: form.endpoint.trim() },
-      { onSuccess: (_response, settings) => setForm(settings) },
+      {
+        onSuccess: (_response, settings) => setForm(settings),
+        onSettled: () => {
+          submitting.current = false;
+        },
+      },
     );
   }
 

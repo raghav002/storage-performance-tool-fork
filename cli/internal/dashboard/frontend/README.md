@@ -47,6 +47,58 @@ Mantine provides the base styles, so Tailwind Preflight is turned off. `styles.c
 
 Run `npm run lint`, `npm run format:check`, and `npm run typecheck` to check the code. Run `npm test` for tests and `npm run build` to build the dashboard. Use `npm run format` to fix formatting. Run these commands from the frontend folder, and commit UI changes together with the rebuilt `../server/index.html`.
 
+## Manual browser workflows
+
+Playwright runs the real Mantine UI in Chromium with per-test API responses. The
+suite covers configuration and verification, Guided and Expert review/submission,
+request failures, polling recovery, reload, and stop confirmation. It checks the
+HTTP request bodies and visible results together. It does not launch Go, SPT,
+Docker, SSH, or S3, including when the UI selects the mock workload. Live runtime
+and storage testing are separate checks.
+
+Use a Node version supported by `package.json` (Node 22.22.2 or newer in the 22.x
+line is supported), npm, and Make. From the repository root:
+
+```sh
+make -C cli setup-dashboard-browser
+make -C cli test-dashboard-browser
+```
+
+Setup installs the locked npm dependencies and Playwright's Chromium. On Linux,
+if Chromium reports missing system libraries, install them separately with
+`npx playwright install-deps chromium` from this frontend directory (administrator
+access may be required). The test target never installs system packages.
+
+The runner owns a fresh Vite server on `127.0.0.1:4173` and refuses to reuse an
+occupied port. Its Vite configuration has no backend proxy. Each browser context
+intercepts API traffic, rejects unknown API routes and external requests, and
+blocks service workers. Fixtures and browser storage are isolated per test.
+No dashboard server, lab credentials, or running benchmark is needed.
+
+```sh
+# From the repository root: repeat without automatic retries.
+make -C cli test-dashboard-browser PLAYWRIGHT_ARGS="--repeat-each=3"
+
+# From this frontend directory: run a single workflow or watch the browser.
+npm run test:browser -- browser/run-workflow.browser.ts
+npm run test:browser -- --headed
+npx playwright show-report
+```
+
+Failures retain a trace and screenshot in `test-results/`; the HTML report is
+in `playwright-report/`. Both directories are ignored by Git. A new run replaces
+the previous report. Tests use observable UI/request changes rather than fixed
+sleeps, with two workers and zero retries by default. A compatible locally
+installed Chromium can be selected using
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/absolute/path/to/chromium`; the pinned
+Playwright browser is the default.
+
+These targets are opt-in, outside GitHub CI and the ordinary `npm test`, Go test,
+and Make CI targets. Browser test files use `*.browser.ts` so Vitest does not
+discover them. `npm run typecheck:browser` checks their TypeScript separately;
+lint and formatting checks include them. Playwright passes are not Go statement
+coverage and do not increase the backend coverage percentage.
+
 ## Data and controls
 
 - GET `/api/state`, refreshed every two seconds; a visible error identifies stale state and disables run submission. It also carries `limits`, the values each run mode accepts.

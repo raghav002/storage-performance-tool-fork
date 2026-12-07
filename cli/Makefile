@@ -71,6 +71,8 @@ help:
 	@echo "  ci           - CI/CD workflow: deps, format, vet, test-coverage, build"
 	@echo "  ci-local     - Run local CI checks (tidy, fmt-check, vet, build, optional lint, compile tests)"
 	@echo "  install-hooks- Install pre-commit hook (set core.hooksPath)"
+	@echo "  setup-dashboard-browser - Install frontend dependencies and Chromium"
+	@echo "  test-dashboard-browser  - Run the local Playwright workflow suite"
 
 # Build and test target
 all: test build
@@ -242,3 +244,14 @@ install-hooks:
 	@git config --local core.hooksPath .githooks
 	@echo "Git hooks path set to .githooks"
 	@echo "Pre-commit hook installed. It will run gofmt -s and golangci-lint on staged files."
+
+# Opt-in browser contracts: deliberately excluded from all/test/ci targets.
+DASHBOARD_FRONTEND := internal/dashboard/frontend
+PLAYWRIGHT_ARGS ?=
+
+.PHONY: setup-dashboard-browser test-dashboard-browser
+setup-dashboard-browser:
+	cd $(DASHBOARD_FRONTEND) && npm ci && npx playwright install chromium
+
+test-dashboard-browser:
+	cd $(DASHBOARD_FRONTEND) && npm run typecheck:browser && npm run test:browser -- $(PLAYWRIGHT_ARGS)

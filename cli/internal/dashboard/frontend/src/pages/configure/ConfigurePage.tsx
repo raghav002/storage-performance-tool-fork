@@ -7,7 +7,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Options, RunMode, State } from "../../types";
 import { useStartRun } from "../../api/mutations";
 import { defaults } from "../../config";
@@ -70,6 +70,7 @@ export function ConfigurePage({
   const setAdvanced = (w: Workload, values: AdvancedValues) =>
     setAdvancedByWorkload((all) => ({ ...all, [w]: values }));
   const startMutation = useStartRun();
+  const submitting = useRef(false);
   const busy = startMutation.isPending;
   const error = startMutation.error?.message ?? "";
   const limits = state?.limits ?? fallbackLimits;
@@ -116,8 +117,15 @@ export function ConfigurePage({
     verified &&
     valid;
   function start() {
-    if (busy || !ready || !valid) return;
-    startMutation.mutate(config, { onSuccess: onStarted });
+    if (submitting.current || busy || !ready || !valid) return;
+    // Guard synchronously until the request settles, including failed launches.
+    submitting.current = true;
+    startMutation.mutate(config, {
+      onSuccess: onStarted,
+      onSettled: () => {
+        submitting.current = false;
+      },
+    });
   }
   return (
     <div

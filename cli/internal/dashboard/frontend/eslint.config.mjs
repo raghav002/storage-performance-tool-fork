@@ -6,14 +6,19 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  globalIgnores(["**/node_modules/**", "dist/**"]),
+  globalIgnores([
+    "**/node_modules/**",
+    "dist/**",
+    "playwright-report/**",
+    "test-results/**",
+  ]),
   {
     files: ["**/*.{js,mjs,ts,tsx}"],
     extends: [js.configs.recommended],
     languageOptions: { ecmaVersion: "latest", sourceType: "module" },
   },
   {
-    files: ["src/**/*.{ts,tsx}", "vite.config.ts"],
+    files: ["src/**/*.{ts,tsx}", "browser/**/*.ts", "*config.ts"],
     extends: [tseslint.configs.recommended],
   },
   {
@@ -22,7 +27,12 @@ export default defineConfig(
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ["eslint.config.mjs", "vite.config.ts", "scripts/**/*.{js,mjs}"],
+    files: [
+      "eslint.config.mjs",
+      "*config.ts",
+      "browser/**/*.ts",
+      "scripts/**/*.{js,mjs}",
+    ],
     languageOptions: { globals: globals.nodeBuiltin },
   },
   prettier,

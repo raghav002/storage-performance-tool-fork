@@ -106,7 +106,11 @@ func (a *app) readRealRun(runDir, runID string, active bool) map[string]any {
 		for _, samples := range history {
 			chart = append(chart, samples...)
 		}
-		sort.Slice(chart, func(i, j int) bool { return str(chart[i][keyTimestamp]) < str(chart[j][keyTimestamp]) })
+		sort.SliceStable(chart, func(i, j int) bool {
+			x, _ := parseTimestamp(str(chart[i][keyTimestamp]))
+			y, _ := parseTimestamp(str(chart[j][keyTimestamp]))
+			return x.Before(y)
+		})
 		if len(chart) > maxSamples {
 			chart = chart[len(chart)-maxSamples:]
 		}
@@ -391,7 +395,13 @@ func freshEntries(entries []map[string]any, started float64) []map[string]any {
 		}
 		fresh = append(fresh, m)
 	}
-	sort.Slice(fresh, func(i, j int) bool { return str(fresh[i][keySampleTS]) > str(fresh[j][keySampleTS]) })
+	// RFC3339 text order is not time order with optional fractional seconds or
+	// different UTC offsets. Every retained entry has already parsed successfully.
+	sort.SliceStable(fresh, func(i, j int) bool {
+		x, _ := parseTimestamp(str(fresh[i][keySampleTS]))
+		y, _ := parseTimestamp(str(fresh[j][keySampleTS]))
+		return x.After(y)
+	})
 	return fresh
 }
 

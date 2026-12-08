@@ -54,14 +54,20 @@ var (
 
 type options struct {
 	// Mode is "guided" or "expert"; an empty mode is treated as guided.
-	Mode              string `json:"mode,omitempty"`
-	ObjectCount       int    `json:"object_count"`
-	ObjectSize        string `json:"object_size"`
-	Threads           int    `json:"threads"`
-	MaxRuntimeSeconds int    `json:"max_runtime_seconds"`
+	Mode              string         `json:"mode,omitempty"`
+	Workload          string         `json:"workload,omitempty"`
+	Delete            *deleteOptions `json:"delete,omitempty"`
+	ObjectCount       int            `json:"object_count"`
+	ObjectSize        string         `json:"object_size"`
+	Threads           int            `json:"threads"`
+	MaxRuntimeSeconds int            `json:"max_runtime_seconds"`
 	// Driver is "s3" (default, write + verify against the configured bucket) or
 	// "mock" (SPT's dummy-mock storage driver; no S3 endpoint or credentials).
 	Driver string `json:"driver,omitempty"`
+	// Flags are expert-mode spt run flags by name (without "--"): booleans as
+	// JSON true/false, everything else as text. Only the workload's allow-list
+	// in expert_flags.go is accepted, and only in expert mode.
+	Flags map[string]any `json:"flags,omitempty"`
 }
 
 const (

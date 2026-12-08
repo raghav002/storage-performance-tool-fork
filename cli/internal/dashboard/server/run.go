@@ -48,7 +48,7 @@ func (a *app) handleRun(w http.ResponseWriter, r *http.Request) {
 	dec.DisallowUnknownFields()
 	var opts options
 	if err := dec.Decode(&opts); err != nil {
-		writeJSON(w, 400, map[string]any{keyError: "Choose a supported object count, size, thread count, and maximum runtime."})
+		writeJSON(w, 400, map[string]any{keyError: "Choose supported dashboard workload settings."})
 		return
 	}
 	if err := ensureEOF(dec); err != nil {
@@ -238,14 +238,40 @@ func (a *app) validateOptions(o options) error {
 	if o.Driver != "" && o.Driver != driverS3 && o.Driver != driverMock {
 		return userError("Choose the S3 or mock storage driver.")
 	}
+	if err := a.validateWorkload(o); err != nil {
+		return err
+	}
+	if o.Workload == "delete" {
+		return a.validateDelete(o)
+	}
 	switch o.Mode {
 	case "", modeGuided:
+		if len(o.Flags) > 0 {
+			return userError("SPT flags can only be set in expert mode.")
+		}
 		return a.validateGuided(o)
 	case modeExpert:
-		return a.validateExpert(o)
+		if err := a.validateExpert(o); err != nil {
+			return err
+		}
+		_, err := expertFlagValues(runWorkload(o), o.Flags, o.ObjectSize)
+		return err
 	default:
 		return userError("Choose the guided or expert run mode.")
 	}
+}
+
+// runWorkload is the spt run workload a request starts.
+// The workload field names it; without one, the mock driver means mock and
+// anything else means write-verify, as before the field existed.
+func runWorkload(o options) string {
+	switch {
+	case o.Workload != "":
+		return o.Workload
+	case o.Driver == driverMock:
+		return driverMock
+	}
+	return driverWriteVerify
 }
 
 func (a *app) validateGuided(o options) error {
@@ -339,11 +365,22 @@ func unlockClose(f *os.File) {
 }
 
 func (a *app) buildArgv(runDir, runID string, o options, target map[string]any) []string {
+	if o.Workload == "delete" {
+		return a.buildDeleteArgv(runDir, runID, o, target)
+	}
 	if o.Driver == driverMock {
 		// "spt run mock" selects the dummy-mock driver; it takes no endpoint, bucket, or credentials.
-		return []string{a.sptBin, "run", "mock", "--headless", "--object-count", strconv.Itoa(o.ObjectCount), "--object-size", o.ObjectSize, "--threads", strconv.Itoa(o.Threads), "--test-hosts", targetHosts(target), "--service-threads", strconv.Itoa(o.Threads), "--auto-terminate-seconds", strconv.Itoa(o.MaxRuntimeSeconds), "--label", sourceDashboard, "--results-dir", runDir}
+		flags, _ := expertFlagValues(driverMock, o.Flags, o.ObjectSize)
+		argv := []string{a.sptBin, "run", "mock", "--headless", "--object-count", strconv.Itoa(o.ObjectCount), "--object-size", o.ObjectSize, "--threads", strconv.Itoa(o.Threads), "--test-hosts", targetHosts(target), "--service-threads", serviceThreads(flags, o.Threads), "--auto-terminate-seconds", strconv.Itoa(o.MaxRuntimeSeconds)}
+		argv = append(argv, expertArgs(driverMock, flags)...)
+		return append(argv, "--label", sourceDashboard, "--results-dir", runDir)
 	}
-	return []string{a.sptBin, "run", driverWriteVerify, "--headless", "--endpoints", fmt.Sprint(target["endpoint"]), "--bucket", fmt.Sprint(target["bucket"]), "--prefix", "dashboard/" + runID + "/", "--object-count", strconv.Itoa(o.ObjectCount), "--object-size", o.ObjectSize, "--threads", strconv.Itoa(o.Threads), "--test-hosts", targetHosts(target), "--service-threads", strconv.Itoa(o.Threads), "--auto-terminate-seconds", strconv.Itoa(o.MaxRuntimeSeconds), "--s3-driver", "default", "--auth-version", "4", "--object-data-compressibility", "0", "--object-data-dedupable=true", "--cleanup", "--label", "dashboard", "--results-dir", runDir}
+	// validateOptions has already accepted the flags, so this cannot fail here.
+	workload := runWorkload(o)
+	flags, _ := expertFlagValues(workload, o.Flags, o.ObjectSize)
+	argv := []string{a.sptBin, "run", workload, "--headless", "--endpoints", fmt.Sprint(target["endpoint"]), "--bucket", fmt.Sprint(target["bucket"]), "--prefix", "dashboard/" + runID + "/", "--object-count", strconv.Itoa(o.ObjectCount), "--object-size", o.ObjectSize, "--threads", strconv.Itoa(o.Threads), "--test-hosts", targetHosts(target), "--service-threads", serviceThreads(flags, o.Threads), "--auto-terminate-seconds", strconv.Itoa(o.MaxRuntimeSeconds)}
+	argv = append(argv, expertArgs(workload, flags)...)
+	return append(argv, "--label", "dashboard", "--results-dir", runDir)
 }
 
 func (a *app) childEnvironment(o options, target map[string]any) []string {
@@ -352,6 +389,11 @@ func (a *app) childEnvironment(o options, target map[string]any) []string {
 		// Dashboard runs don't support NIC sets. SPT rejects a mock run that has one, and a NIC
 		// set would change an S3 run, so an operator's .env must not pass one to SPT.
 		"SPT_INTERFACES": "", "SPT_HOST_INTERFACES": ""}
+	if o.Workload == "delete" {
+		set["SPT_RDMA"] = "false"
+		set["SPT_PART_SIZE"] = ""
+		set["S3_BUCKETS"] = ""
+	}
 	for k, v := range set {
 		values[k] = v
 	}
